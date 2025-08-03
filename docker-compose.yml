@@ -1,0 +1,48 @@
+version: '3.8'
+
+# Define the services (containers) that make up your app
+services:
+  # The Python application service
+  app:
+    # Build the Docker image for this service from the Dockerfile in the current directory (.)
+    build: .
+    # Restart the container automatically if it stops, unless it was manually stopped.
+    restart: unless-stopped
+    # This service depends on the 'redis' service. Docker Compose will start 'redis' before starting 'app'.
+    depends_on:
+      - redis
+    # Connect this service to the 'app-network'.
+    networks:
+      - app-network
+
+  # The Redis service
+  redis:
+    # 1. Pinned to a stable version
+    image: redis/redis-stack:7.2.0-v10
+    restart: unless-stopped
+    # 2. Correctly enables persistence by passing arguments to the entrypoint
+    command: ["redis-stack-server", "--save", "60", "1", "--appendonly", "yes"]
+    volumes:
+      - redis-data:/data
+    ports:
+      - "127.0.0.1:6379:6379"
+      - "127.0.0.1:8001:8001"
+    networks:
+      - app-network
+    # 3. Healthcheck ensures the app only connects when Redis is fully ready
+    healthcheck:
+      test: ["CMD", "redis-cli", "ping"]
+      interval: 1s
+      timeout: 3s
+      retries: 30
+
+# Define the networks to be created
+networks:
+  # A custom bridge network that allows containers to communicate with each other by service name.
+  app-network:
+    driver: bridge
+
+# Define the named volumes to be used by services
+volumes:
+  # The volume for persisting Redis data.
+  redis-data:
