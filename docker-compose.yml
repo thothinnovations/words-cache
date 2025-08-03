@@ -18,7 +18,7 @@ services:
   # The Redis service
   redis:
     # 1. Pinned to a stable version
-    image: redis/redis-stack:7.2.0-v10
+    image: redis/redis-stack:latest
     restart: unless-stopped
     # 2. Correctly enables persistence by passing arguments to the entrypoint
     command: ["redis-stack-server", "--save", "60", "1", "--appendonly", "yes"]
