@@ -1,7 +1,7 @@
 from dataclasses import dataclass
 from typing import Optional, List
 
-from helpers import tz_now
+from .helpers import tz_now
 
 
 def new_antonyms_context(

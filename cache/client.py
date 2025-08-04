@@ -5,8 +5,8 @@ from dotenv import load_dotenv
 from redis import asyncio as redis
 from redis.commands.json.path import Path as JsonPath
 
-from helpers import pipeline_redis_calls
-from models import new_antonyms_context
+from .helpers import pipeline_redis_calls
+from .models import new_antonyms_context
 
 load_dotenv()
 

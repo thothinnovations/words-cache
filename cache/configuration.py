@@ -2,7 +2,7 @@
 
 from redis.commands.search.field import TagField, NumericField
 
-from helpers import create_redis_search_index
+from .helpers import create_redis_search_index
 
 
 async def set_notify_KEA(db: 'AntonymsContextDb') -> None:
