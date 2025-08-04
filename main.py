@@ -3,7 +3,7 @@ import logging
 
 from cache.client import AntonymsContextDb
 from cache.configuration import create_antonyms_context_index, set_notify_KEA
-from scraper.functions import scrape_quotes, save_to_csv
+from scraper.functions import  scrape_antonyms_find, save_antonyms_csv
 
 logging.basicConfig(level=logging.INFO, format='%(asctime)s - %(levelname)s - %(message)s')
 
@@ -22,7 +22,7 @@ async def main():
     """Main function to run demonstration."""
     # --- Configuration ---
     # The URL of the page we want to scrape.
-    URL = "http://quotes.toscrape.com"
+    URL = "https://www.antonimos.com.br/vencido/"
     # "https://www.antonimos.com.br/vencido/"
 
     # It's a best practice to send headers to mimic a real browser visit.
@@ -32,9 +32,8 @@ async def main():
     }
 
     # db = await start_db()
-    quotes_data = scrape_quotes(URL, HEADERS)
-    if quotes_data:
-        save_to_csv(quotes_data)
+    data = scrape_antonyms_find(URL, headers=HEADERS)
+    save_antonyms_csv(data, "problema_antonyms.csv")
 
     while True:  # TODO: remove later: infinite idle loop
         continue

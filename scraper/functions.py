@@ -1,76 +1,74 @@
+import csv
+import re
 import requests
 from bs4 import BeautifulSoup
-import csv  # To save the data into a CSV file
 
 
-# --- Main Scraping Logic ---
-def scrape_quotes(url, headers):
+def scrape_antonyms_find(url: str, headers: dict | None = None) -> list[dict]:
     """
-    Scrapes quotes from the given URL and returns a list of dictionaries.
+    Mesma ideia da versão anterior, mas usando apenas
+    .find() e .find_all() em vez de .select().
     """
-    print(f"Fetching URL: {url}...")
+    resp = requests.get(url, headers=headers, timeout=10)
+    resp.raise_for_status()
 
-    # Step 1: Fetch the webpage content with robust error handling.
-    try:
-        response = requests.get(url, headers=headers, timeout=10)
-        # Raise an exception for bad status codes (4xx or 5xx).
-        response.raise_for_status()  # todo: page nao existe, sortear outra palavra
-    except requests.exceptions.RequestException as e:
-        print(f"Error fetching the URL: {e}")
-        return []
+    soup = BeautifulSoup(resp.content, "lxml")
 
-    "É uma maçã"
+    # Cada bloco está em <div class="content-detail">
+    blocks = soup.find_all("div", class_="content-detail")
 
-    # Step 2: Parse the HTML using BeautifulSoup.
-    # We use the 'lxml' parser for its speed and robustness.
-    soup = BeautifulSoup(response.content, 'lxml')
+    results = []
+    for block in blocks:
+        # Número do bloco
+        num_tag = block.find("em", class_="ant-number")
+        if not num_tag:
+            continue
+        number = int(num_tag.text.strip())
 
-    # Step 3: Find all quote containers.
-    # .find_all() returns a list of all matching elements.
-    quote_elements = soup.find_all('div', class_='quote')
+        # Contexto (pode não existir)
+        tip_tag = block.find("div", class_="content-detail--subtitle")
+        context_tip = (
+            re.sub(r":\s*$", "", tip_tag.text.strip()) if tip_tag else None
+        )
 
-    scraped_data = []
+        # Palavras: dentro de <p class="ant-list">
+        p_list = block.find("p", class_="ant-list")
+        if not p_list:
+            continue
+        word_tags = p_list.find_all(["a", "span"])
+        words = [
+            re.sub(r"[.,;]\s*$", "", w.get_text(strip=True))
+            for w in word_tags
+            if w.get_text(strip=True)
+        ]
 
-    # Step 4: Loop through each container to extract the specific data.
-    for quote_elem in quote_elements:
-        # .find() returns the first matching element. .text gets the text content.
-        # .strip() removes leading/trailing whitespace.
-        text = quote_elem.find('span', class_='text').text.strip()
-        author = quote_elem.find('small', class_='author').text.strip()
-
-        # For tags, we find all 'a' elements with class 'tag' and extract their text.
-        # A list comprehension is a concise way to do this.
-        tags_elements = quote_elem.find_all('a', class_='tag')
-        tags = [tag.text.strip() for tag in tags_elements]
-
-        scraped_data.append(
+        results.append(
             {
-                "text": text,
-                "author": author,
-                "tags": ", ".join(tags)  # Join tags into a single string for CSV
+                "context_number": number,
+                "context_tip": context_tip,
+                "related_words": words,
             }
         )
 
-    print(f"Successfully scraped {len(scraped_data)} quotes.")
-    return scraped_data
+    return results
 
 
-def save_to_csv(data, filename="quotes.csv"):
-    """
-    Saves the scraped data to a CSV file.
-    """
+def save_antonyms_csv(data: list[dict], filename: str = "antonyms.csv") -> None:
     if not data:
-        print("No data to save.")
+        print("Nenhum dado para salvar.")
         return
-
-    # The fieldnames should match the keys in our dictionaries.
-    fieldnames = ["text", "author", "tags"]
-
-    try:
-        with open(filename, 'w', newline='', encoding='utf-8') as csvfile:
-            writer = csv.DictWriter(csvfile, fieldnames=fieldnames)
-            writer.writeheader()
-            writer.writerows(data)
-        print(f"Data successfully saved to {filename}")
-    except IOError as e:
-        print(f"Error writing to file {filename}: {e}")
+    with open(filename, "w", newline="", encoding="utf-8") as f:
+        writer = csv.DictWriter(
+            f,
+            fieldnames=["context_number", "context_tip", "related_words"],
+        )
+        writer.writeheader()
+        for row in data:
+            writer.writerow(
+                {
+                    "context_number": row["context_number"],
+                    "context_tip": row["context_tip"] or "",
+                    "related_words": ", ".join(row["related_words"]),
+                }
+            )
+    print(f"CSV salvo em {filename}")
