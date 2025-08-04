@@ -12,7 +12,7 @@ async def start_db():
     """Initializes the database client and sets up the search index."""
     logging.info("Starting server setup...")
     db = AntonymsContextDb()
-    await set_notify_KEA(db)
+    # await set_notify_KEA(db)
     await create_antonyms_context_index(db, reset=False)
     logging.info("Server setup complete.")
     return db
