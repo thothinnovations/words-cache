@@ -21,47 +21,48 @@ async def start_db():
 async def main():
     """Main function to run demonstration."""
     # --- Configuration ---
-    # The URL of the page we want to scrape.
+    # A URL da página que queremos raspar.
     URL = "https://www.antonimos.com.br/vencido/"
-    # "https://www.antonimos.com.br/vencido/"
 
-    # It's a best practice to send headers to mimic a real browser visit.
-    # Some websites may block requests without a valid User-Agent.
+    # Extrair a 'main_word' da URL para usar ao salvar no Redis.
+    main_word = URL.strip("/").split("/")[-1]
+
+    # É uma boa prática enviar cabeçalhos para imitar uma visita real do navegador.
     HEADERS = {
         "User-Agent": "Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/91.0.4472.124 Safari/537.36"
     }
 
-    # db = await start_db()
-    data = scrape_antonyms_find(URL, headers=HEADERS)
-    save_antonyms_csv(data, "problema_antonyms.csv")
+    # Inicializa a conexão com o Redis e o índice de pesquisa.
+    db = await start_db()
 
-    while True:  # TODO: remove later: infinite idle loop
-        continue
+    # Raspa os dados da URL.
+    scraped_data = scrape_antonyms_find(URL, headers=HEADERS)
+    logging.info(f"Dados raspados: {len(scraped_data)} contextos encontrados.")
 
-    # ###### DEMO
+    # Itera sobre os dados raspados e os salva no Redis.
+    for data in scraped_data:
+        try:
+            context = await db.create_antonyms_context(
+                context_number=data["context_number"],
+                main_word=main_word,
+                related_words=data["related_words"],
+                context_tip=data["context_tip"]
+            )
+            logging.info(f"Contexto salvo no Redis: {context['antonyms_context_id']}")
+        except Exception as e:
+            logging.error(f"Erro ao salvar contexto no Redis: {e}")
 
-    # # --- Create data to test persistence ---
-    # logging.info("Attempting to create a new context for 'egoísta'...")
-    # # Check if a context for 'egoísta' already exists to avoid re-creating it on every run
-    # existing_contexts = await db.list_antonyms_contexts(main_word="egoísta")
-    # if not existing_contexts:
-    #     context = await db.create_antonyms_context(
-    #         context_number=1,
-    #         main_word="egoísta",
-    #         related_words=["altruísta", "generoso", "solidário"],
-    #         context_tip="Contrário de individualista"
-    #     )
-    #     logging.info(f"Created new context: {context}")
-    # else:
-    #     logging.info("'egoísta' context already exists. Skipping creation.")
-    #
-    #
-    # logging.info("\nListing all contexts for 'egoísta':")
-    # contexts = await db.list_antonyms_contexts(main_word="egoísta")
-    # for ctx in contexts:
-    #     logging.info(f"Found: {ctx}")
-    #
-    # logging.info("Script finished.")
+    logging.info("Dados raspados e salvos no Redis com sucesso.")
+
+    # Exemplo para verificar se os dados foram salvos corretamente
+    logging.info(f"\nListando todos os contextos para '{main_word}':")
+    contexts = await db.list_antonyms_contexts(main_word=main_word)
+    for ctx in contexts:
+        logging.info(f"Encontrado: {ctx}")
+
+    await db.redis.close()
+    logging.info("Script finalizado. Conexão com o Redis fechada.")
+
 
 
 if __name__ == "__main__":
