@@ -89,7 +89,7 @@ async def main():
 
     db = await start_db()
 
-    i = 36
+    i = 0
     while i < len(wordlist):
         curr_word = wordlist[i]
 
