@@ -1,11 +1,10 @@
 import asyncio
 import logging
 import random
-import time
 from typing import List, Optional
 
 from cache.client import AntonymsContextDb
-from cache.configuration import create_antonyms_context_index
+from cache.configuration import create_antonyms_context_index, set_notify_KEA
 from scraper.functions import scrape_antonyms_find
 
 logging.basicConfig(level=logging.INFO, format='%(asctime)s - %(levelname)s - %(message)s')
@@ -15,6 +14,7 @@ async def start_db():
     """Initializes the database client and sets up the search index."""
     logging.info("Starting server setup...")
     db = AntonymsContextDb()
+    await set_notify_KEA(db)
     await create_antonyms_context_index(db, reset=False)
     logging.info("Server setup complete.")
     return db

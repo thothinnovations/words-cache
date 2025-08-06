@@ -1,20 +1,16 @@
-import asyncio
 import logging
 import random
 import time
-from typing import List, Optional
+
 from fastapi import FastAPI, Request
 from fastapi.responses import HTMLResponse
 from fastapi.staticfiles import StaticFiles
 from fastapi.templating import Jinja2Templates
 
 from cache.client import AntonymsContextDb
-from cache.configuration import create_antonyms_context_index
+from cache.configuration import create_antonyms_context_index, set_notify_KEA
 from cache.helpers import calcular_pontuacao_rodada
-from scraper.functions import scrape_antonyms_find
-
 from main import (
-    start_db,
     carregar_dicionario,
     obter_palavra_com_contexto
 )
@@ -42,6 +38,7 @@ async def startup_event():
     global db, dicionario
     db = AntonymsContextDb()
     try:
+        await set_notify_KEA(db)
         await create_antonyms_context_index(db, reset=False)
         logging.info("Redis search index setup complete.")
     except Exception as e:
