@@ -1,7 +1,6 @@
 import asyncio
 import logging
-import random
-from typing import List, Optional
+from typing import List
 
 from cache.client import AntonymsContextDb
 from cache.configuration import create_antonyms_context_index, set_notify_KEA
@@ -28,57 +27,6 @@ def load_wordlist(caminho: str = 'lexico.txt') -> List[str]:
     except FileNotFoundError:
         logging.error(f"Erro: Arquivo '{caminho}' não encontrado.")
         return []
-
-
-async def obter_palavra_com_contexto(db: AntonymsContextDb, dicionario: List[str], palavras_usadas: set) -> Optional[
-    str]:
-    """
-    Sorteia uma palavra do dicionário. Se a página de antônimos não existir,
-    sorteia outra. Retorna a palavra se encontrar um contexto válido.
-    """
-    max_tentativas = 100  # Evita loops infinitos
-
-    for _ in range(max_tentativas):
-        palavra_sorteada = random.choice(dicionario)
-
-        # Ignora palavras já usadas na partida.
-        if palavra_sorteada in palavras_usadas:
-            continue
-
-        # Verifica se a palavra já está no cache Redis
-        contexts_from_cache = await db.list_antonyms_contexts(main_word=palavra_sorteada)
-        if contexts_from_cache:
-            logging.info(f"Palavra '{palavra_sorteada}' já está no cache. Usando.")
-            return palavra_sorteada
-
-        # Se não estiver no cache, tenta raspar a web
-        URL = f"https://www.antonimos.com.br/{palavra_sorteada}"
-        HEADERS = {
-            "User-Agent": "Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/91.0.4472.124 Safari/537.36"
-        }
-
-        # logging.info(f"Verificando a palavra '{palavra_sorteada}' na web...")
-        try:
-            scraped_data = scrape_antonyms_find(URL, headers=HEADERS)
-        except Exception:
-            # Falhou a raspagem? sorteia outra palavra.
-            continue
-
-        if not scraped_data:
-            continue
-
-            # salva no Redis
-        for data in scraped_data:
-            await db.create_antonyms_context(
-                context_number=data["context_number"],
-                main_word=palavra_sorteada,
-                related_words=data["related_words"],
-                context_tip=data["context_tip"],
-            )
-
-        return palavra_sorteada
-
-    return None  # Retorna None se não encontrar uma palavra válida
 
 
 async def main():
