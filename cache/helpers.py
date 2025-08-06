@@ -59,3 +59,30 @@ async def drop_redis_search_index(db: 'AntonymsContextDb', name: str) -> None:
     logging.info(f"{log_msg}...")
     await db.redis.ft(f"idx:{name}").dropindex(delete_documents=False)
     logging.info(f"{log_msg}: REMOVED")
+
+
+def calcular_pontuacao_rodada(
+    resposta_correta: bool,
+    tempo_em_segundos: int,
+    posicao_sinonimo: int
+) -> int:
+    """
+    Calcula a pontuação de uma única rodada com base nas regras do jogo.
+
+    Args:
+        resposta_correta: True se o jogador acertou a palavra, False caso contrário.
+        tempo_em_segundos: O tempo que o jogador levou para responder, em segundos.
+        posicao_sinonimo: A posição (índice 0-based) do antônimo correto na lista.
+
+    Returns:
+        A pontuação total para a rodada.
+    """
+    if not resposta_correta:
+        return 0
+
+    pontos_base = 1500
+    pontos_tempo = max(0, 500 - tempo_em_segundos)
+    pontos_antonimo = 1000 / (posicao_sinonimo + 1)
+
+    pontuacao_total_rodada = pontos_base + pontos_tempo + int(pontos_antonimo)
+    return pontuacao_total_rodada

@@ -4,3 +4,6 @@ pytz
 requests
 beautifulsoup4
 lxml
+fastapi
+uvicorn
+jinja2

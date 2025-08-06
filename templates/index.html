@@ -1,0 +1,40 @@
+<!DOCTYPE html>
+<html lang="pt-BR">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>Jogo de Antônimos</title>
+    <link rel="stylesheet" href="/static/style.css">
+</head>
+<body>
+    <div class="container">
+        <h1>Jogo de Antônimos</h1>
+        <div id="game-container">
+            <button id="btn-iniciar">Iniciar Partida</button>
+
+            <div id="game-info" style="display: none;">
+                <h2>Rodada <span id="rodada-atual">0</span> de 12</h2>
+                <p>Pontuação Total: <span id="pontuacao-total">0</span></p>
+                <div id="round-score"></div>
+                <div id="feedback"></div>
+
+                <h3 id="palavra-principal"></h3>
+                <div id="contextos-container"></div>
+
+                <form id="form-resposta">
+                    <input type="text" id="input-resposta" placeholder="Digite um dos antônimos" required>
+                    <button type="submit">Enviar</button>
+                    <button type="button" id="btn-pular">Pular Rodada</button>
+                </form>
+            </div>
+
+            <div id="game-over" style="display: none;">
+                <h2>Fim de Jogo!</h2>
+                <p>Pontuação Final: <span id="pontuacao-final"></span></p>
+                <button id="btn-reiniciar">Jogar Novamente</button>
+            </div>
+        </div>
+    </div>
+    <script src="/static/script.js"></script>
+</body>
+</html>
