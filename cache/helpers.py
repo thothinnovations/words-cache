@@ -1,6 +1,6 @@
 import logging
 from datetime import datetime
-from typing import Any, List, Tuple
+from typing import Any, List, Tuple,Dict
 
 import pytz
 from redis.asyncio.client import Pipeline
@@ -62,27 +62,25 @@ async def drop_redis_search_index(db: 'AntonymsContextDb', name: str) -> None:
 
 
 def calcular_pontuacao_rodada(
-    resposta_correta: bool,
+    palavra_principal: str,
+    resposta_jogador: str,
     tempo_em_segundos: int,
-    posicao_sinonimo: int
+    contexto_enviado: Dict[str, Any]
 ) -> int:
     """
-    Calcula a pontuação de uma única rodada com base nas regras do jogo.
+    Calcula a pontuação de uma rodada.
 
-    Args:
-        resposta_correta: True se o jogador acertou a palavra, False caso contrário.
-        tempo_em_segundos: O tempo que o jogador levou para responder, em segundos.
-        posicao_sinonimo: A posição (índice 0-based) do antônimo correto na lista.
-
-    Returns:
-        A pontuação total para a rodada.
+    - Se a resposta não estiver entre os related_words, retorna 0.
+    - Caso válido, pontuação = 1500 + (500 - tempo) + int(1000/(posicao+1)).
     """
-    if not resposta_correta:
+    related = contexto_enviado.get("related_words", [])
+    # Verifica acerto e posição
+    try:
+        posicao = related.index(resposta_jogador)
+    except ValueError:
         return 0
 
     pontos_base = 1500
     pontos_tempo = max(0, 500 - tempo_em_segundos)
-    pontos_antonimo = 1000 / (posicao_sinonimo + 1)
-
-    pontuacao_total_rodada = pontos_base + pontos_tempo + int(pontos_antonimo)
-    return pontuacao_total_rodada
+    pontos_antonimo = 1000 / (posicao + 1)
+    return pontos_base + pontos_tempo + int(pontos_antonimo)

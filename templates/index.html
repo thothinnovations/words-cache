@@ -5,6 +5,8 @@
     <meta name="viewport" content="width=device-width, initial-scale=1.0">
     <title>Jogo de Antônimos</title>
     <link rel="stylesheet" href="/static/style.css">
+    <!-- Carrega o script com defer -->
+    <script src="/static/script.js" defer></script>
 </head>
 <body>
     <div class="container">
@@ -22,7 +24,7 @@
                 <div id="contextos-container"></div>
 
                 <form id="form-resposta">
-                    <input type="text" id="input-resposta" placeholder="Digite um dos antônimos" required>
+                    <label for="input-resposta"></label><input type="text" id="input-resposta" placeholder="Digite um dos antônimos" required>
                     <button type="submit">Enviar</button>
                     <button type="button" id="btn-pular">Pular Rodada</button>
                 </form>
@@ -35,6 +37,5 @@
             </div>
         </div>
     </div>
-    <script src="/static/script.js"></script>
 </body>
 </html>
