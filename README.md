@@ -96,3 +96,30 @@ docker-compose down
 ├── models.py           # Data models and factory functions for creating documents
 [cite_start]└── requirements.txt    # Python project dependencies [cite: 8]
 ```
+
+
+## Restore redis backup
+1.
+```
+docker compose exec redis redis-cli SAVE
+```
+
+2.
+```
+docker compose exec redis redis-cli DBSIZE
+```
+
+3.
+```
+docker compose exec redis redis-cli CONFIG GET dir
+```
+
+4.
+```
+docker compose exec redis redis-cli CONFIG GET dbfilename
+```
+
+5.
+```
+docker compose cp ./redis-backup.rdb redis:3333333/4444444.rdb
+```
