@@ -1,63 +1,75 @@
-import httpx
+import csv
 import re
-from typing import List, Dict, Any, Optional
+import requests
 from bs4 import BeautifulSoup
 
+## ff
 
-async def scrape_antonyms_find(url: str, headers: dict | None = None) -> Optional[List[Dict[str, Any]]]:
+def scrape_antonyms_find(url: str, headers: dict | None = None) -> list[dict]:
     """
-    Raspa a página de antônimos de uma URL e retorna uma lista de dicionários,
-    onde cada um representa um contexto de antônimos.
-
-    Args:
-        url (str): A URL da página a ser raspada.
-        headers (dict, opcional): Cabeçalhos HTTP para a requisição.
-
-    Returns:
-        Optional[List[Dict[str, Any]]]: Uma lista de dicionários com os contextos,
-                                         ou None se a página não for encontrada.
+    Mesma ideia da versão anterior, mas usando apenas
+    .find() e .find_all() em vez de .select().
     """
-    async with httpx.AsyncClient() as client:
-        try:
-            response = await client.get(url, headers=headers, timeout=10)
-            response.raise_for_status()
-        except httpx.HTTPError:
-            return None
+    resp = requests.get(url, headers=headers, timeout=10)
+    resp.raise_for_status()
 
-    soup = BeautifulSoup(response.text, "lxml")
+    soup = BeautifulSoup(resp.content, "lxml")
 
+    # Cada bloco está em <div class="content-detail">
     blocks = soup.find_all("div", class_="content-detail")
 
     results = []
     for block in blocks:
-        tip_tag = block.find("div", class_="content-detail--subtitle")
-        context_tip = None
-        if tip_tag and tip_tag.text:
-            context_tip = re.sub(r":\s*$", "", tip_tag.text.strip())
+        # Número do bloco
+        num_tag = block.find("em", class_="ant-number")
+        if not num_tag:
+            continue
+        number = int(num_tag.text.strip())
 
+        # Contexto (pode não existir)
+        tip_tag = block.find("div", class_="content-detail--subtitle")
+        context_tip = (
+            re.sub(r":\s*$", "", tip_tag.text.strip()) if tip_tag else None
+        )
+
+        # Palavras: dentro de <p class="ant-list">
         p_list = block.find("p", class_="ant-list")
         if not p_list:
             continue
-
         word_tags = p_list.find_all(["a", "span"])
         words = [
-            re.sub(r"[.,;]\s*$", "", w.get_text(strip=True)).lower()
+            re.sub(r"[.,;]\s*$", "", w.get_text(strip=True))
             for w in word_tags
             if w.get_text(strip=True)
         ]
 
-        # A sua versão do scraper extrai um número de contexto.
-        num_tag = block.find("em", class_="ant-number")
-        context_number = int(num_tag.text.strip()) if num_tag else 0
+        results.append(
+            {
+                "context_number": number,
+                "context_tip": context_tip,
+                "related_words": words,
+            }
+        )
 
-        if words:
-            results.append(
+    return results
+
+
+def save_antonyms_csv(data: list[dict], filename: str = "antonyms.csv") -> None:
+    if not data:
+        print("Nenhum dado para salvar.")
+        return
+    with open(filename, "w", newline="", encoding="utf-8") as f:
+        writer = csv.DictWriter(
+            f,
+            fieldnames=["context_number", "context_tip", "related_words"],
+        )
+        writer.writeheader()
+        for row in data:
+            writer.writerow(
                 {
-                    "context_number": context_number,
-                    "main_word": url.strip("/").split("/")[-1],
-                    "context_tip": context_tip,
-                    "related_words": words,
+                    "context_number": row["context_number"],
+                    "context_tip": row["context_tip"] or "",
+                    "related_words": ", ".join(row["related_words"]),
                 }
             )
-
-    return results if results else None
+    print(f"CSV salvo em {filename}")
