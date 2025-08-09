@@ -1,11 +1,16 @@
 import logging
 from datetime import datetime
-from typing import Any, List, Tuple,Dict
+from typing import Any, List, Tuple, Dict, Optional
 
 import pytz
 from redis.asyncio.client import Pipeline
 from redis.commands.search.index_definition import IndexType, IndexDefinition
 
+
+
+PALAVRA_TOP_SCORE = 1000
+TEMPO_MAX = 500
+TOLERANCIA_S = 3
 
 def tz_now() -> datetime:
     """Return the current time, timezone-aware (UTC)."""
@@ -61,26 +66,24 @@ async def drop_redis_search_index(db: 'AntonymsContextDb', name: str) -> None:
     logging.info(f"{log_msg}: REMOVED")
 
 
-def calcular_pontuacao_rodada(
-    palavra_principal: str,
-    resposta_jogador: str,
-    tempo_em_segundos: int,
-    contexto_enviado: Dict[str, Any]
-) -> int:
+def calcular_pontuacao_rodada(resposta_correta: bool, tempo_em_segundos: int, posicao_sinonimo: int, _ctx=None) -> int:
     """
-    Calcula a pontuação de uma rodada.
-
-    - Se a resposta não estiver entre os related_words, retorna 0.
-    - Caso válido, pontuação = 1500 + (500 - tempo) + int(1000/(posicao+1)).
+    - Errando: 0
+    - Palavra: 1500 se k==1; senão round(1000/k)
+    - Tempo: começa em 500; após 3s, perde 1 por segundo até 0
+      => pontos_tempo = max(0, 500 - max(0, t - 3))
+    Máximo por rodada: 1500 + 500 = 2000
     """
-    related = contexto_enviado.get("related_words", [])
-    # Verifica acerto e posição
-    try:
-        posicao = related.index(resposta_jogador)
-    except ValueError:
+    if not resposta_correta or posicao_sinonimo < 0:
         return 0
 
-    pontos_base = 1500
-    pontos_tempo = max(0, 500 - tempo_em_segundos)
-    pontos_antonimo = 1000 / (posicao + 1)
-    return pontos_base + pontos_tempo + int(pontos_antonimo)
+    k = max(1, posicao_sinonimo + 1)
+
+    # pontos da palavra
+    pontos_palavra = PALAVRA_TOP_SCORE if k == 1 else round(1000 / k)
+
+    # pontos de tempo
+    atraso = max(0, int(tempo_em_segundos) - TOLERANCIA_S)
+    pontos_tempo = max(0, TEMPO_MAX - atraso)
+
+    return int(pontos_palavra + pontos_tempo)

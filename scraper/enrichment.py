@@ -8,7 +8,7 @@ file = client.files.create(
 
 response = client.responses.create(
     model="gpt-4",
-    input=[
+    input=[ # noqa
         {
             "role": "user",
             "content": [

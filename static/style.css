@@ -1,40 +1,39 @@
+/* Tira o flex do body para não quebrar o layout do Bootstrap */
 body {
-    font-family: Arial, sans-serif;
-    display: flex;
-    justify-content: center;
-    align-items: center;
-    height: 100vh;
-    background-color: #f0f0f0;
-    margin: 0;
+  font-family: Arial, sans-serif;
+  background-color: #f0f0f0;
+  margin: 0;
 }
 
+/* o resto pode ficar igual */
 .container {
-    text-align: center;
-    background-color: white;
-    padding: 2rem;
-    border-radius: 10px;
-    box-shadow: 0 4px 8px rgba(0, 0, 0, 0.1);
+  text-align: center;
+  background-color: white;
+  padding: 2rem;
+  border-radius: 10px;
+  box-shadow: 0 4px 8px rgba(0, 0, 0, 0.1);
 }
 
-#game-container {
-    margin-top: 1rem;
-}
+#game-container { margin-top: 1rem; }
 
 #btn-iniciar, #btn-reiniciar, button {
-    padding: 0.5rem 1rem;
-    font-size: 1rem;
-    cursor: pointer;
+  padding: 0.5rem 1rem;
+  font-size: 1rem;
+  cursor: pointer;
 }
 
 #input-resposta {
-    padding: 0.5rem;
-    font-size: 1rem;
-    margin-top: 1rem;
+  padding: 0.5rem;
+  font-size: 1rem;
+  margin-top: 1rem;
 }
 
 #contextos-container p {
-    margin: 0.5rem 0;
-    padding: 0.5rem;
-    border: 1px solid #ddd;
-    border-radius: 5px;
+  margin: 0.5rem 0;
+  padding: 0.5rem;
+  border: 1px solid #ddd;
+  border-radius: 5px;
 }
+
+/* o container de toasts já tem classes do Bootstrap, só garantimos z-index alto */
+#toastContainer { z-index: 1100; }
