@@ -1,4 +1,4 @@
-# .gitignore
+_unused_local/
 
 # Byte-compiled / optimized / C extensions
 __pycache__/

@@ -10,3 +10,4 @@ venv/
 .venv/
 .git
 .idea/
+_unused_local/
