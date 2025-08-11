@@ -3,7 +3,8 @@ import random
 import time
 from typing import Optional
 
-from fastapi import FastAPI, Request, HTTPException
+import unicodedata
+from fastapi import FastAPI, Request, HTTPException, Query
 from fastapi.responses import HTMLResponse
 from fastapi.staticfiles import StaticFiles
 from fastapi.templating import Jinja2Templates
@@ -25,14 +26,14 @@ templates = Jinja2Templates(directory="templates")
 # =========================
 estado_do_jogo = {
     "partida_em_andamento": False,
-    "rodada_atual": 0,             # 1-based quando em jogo
-    "rodadas": [],                 # [{ "palavra_principal", "contextos", "rodada_numero" }]
+    "rodada_atual": 0,  # 1-based quando em jogo
+    "rodadas": [],  # [{ "palavra_principal", "contextos", "rodada_numero" }]
     "pontuacao_total": 0,
     "tempo_inicio_rodada": None,
-    "contexto_corrente": None,     # contexto COMPLETO da rodada atual (não vai ao cliente)
-    "rodadas_acertadas": 0,        # contador de acertos
-    "tentativas_usadas": 0,        # tentativas já usadas na rodada atual
-    "max_tentativas": 5,           # limite por rodada
+    "contexto_corrente": None,  # contexto COMPLETO da rodada atual (não vai ao cliente)
+    "rodadas_acertadas": 0,  # contador de acertos
+    "tentativas_usadas": 0,  # tentativas já usadas na rodada atual
+    "max_tentativas": 5,  # limite por rodada
 }
 
 db: Optional[AntonymsContextDb] = None
@@ -291,3 +292,39 @@ async def submeter_resposta(resposta: dict):
     estado_do_jogo["tentativas_usadas"] = 0  # por garantia
     return _avancar_para_proxima_rodada(pontuacao_rodada=0, acertou=False)
 
+
+
+def _norm(s: str) -> str:
+    if s is None: return ""
+    s = unicodedata.normalize("NFD", s)
+    s = "".join(c for c in s if unicodedata.category(c) != "Mn")
+    return s.lower().strip()
+
+@app.get("/related_words")
+async def related_words(main_word: str, context_number: int | None = None):
+    # 1) tenta buscar só pelos contextos da main_word
+    ctxs = await db.list_antonyms_contexts(main_word=main_word)
+
+    # 2) se vier vazio, varre todos e filtra por nome normalizado (acentos/caixa)
+    if not ctxs:
+        todos = await db.list_antonyms_contexts()
+        mw = _norm(main_word)
+        ctxs = [c for c in (todos or []) if _norm(c.get("main_word")) == mw]
+
+    alvo = None
+    # 3) tenta bater pelo número
+    if context_number is not None:
+        for c in ctxs or []:
+            try:
+                if int(c.get("context_number", -1)) == int(context_number):
+                    alvo = c
+                    break
+            except:
+                pass
+
+    # 4) fallback: pega o primeiro contexto que tenha related_words (ou o primeiro da lista)
+    if not alvo and ctxs:
+        alvo = next((c for c in ctxs if c.get("related_words")), ctxs[0])
+
+    words = [w for w in (alvo or {}).get("related_words", []) if w]
+    return {"status": "sucesso", "related_words": words}
