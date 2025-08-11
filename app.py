@@ -230,15 +230,17 @@ async def submeter_resposta(resposta: dict):
         }
 
     tempo_decorrido = max(0, int(time.time() - (estado_do_jogo["tempo_inicio_rodada"] or time.time())))
-    resposta_do_jogador = (resposta.get("palavra_jogador") or "").strip().lower()
+    resposta_original = (resposta.get("palavra_jogador") or "").strip().lower()
+    resposta_norm = _norm(resposta_original)
+    logging.info("Resposta (original): %s", resposta_original)
 
     # "Pular" (resposta vazia): avança com 0
-    if resposta_do_jogador == "":
+    if resposta_norm == "":
         return _avancar_para_proxima_rodada(pontuacao_rodada=0, acertou=False)
 
     # contexto e lista de antônimos (server-side)
     contexto_corrente = estado_do_jogo.get("contexto_corrente") or {}
-    antonyms = [(w or "").strip().lower() for w in (contexto_corrente.get("related_words") or [])]
+    antonyms_norm = [_norm(w) for w in (contexto_corrente.get("related_words") or [])]
 
     # tentativa atual (após submeter esta)
     tentativa_atual = estado_do_jogo["tentativas_usadas"] + 1
@@ -248,9 +250,10 @@ async def submeter_resposta(resposta: dict):
     posicao_sinonimo = -1
     acertou = False
     try:
-        posicao_sinonimo = antonyms.index(resposta_do_jogador)
+        posicao_sinonimo = antonyms_norm.index(resposta_norm)
         acertou = True
     except ValueError:
+        posicao_sinonimo = -1
         acertou = False
 
     # Se acertou: soma acerto, calcula pontos (base + bônus de tentativa) e avança
