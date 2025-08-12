@@ -68,7 +68,7 @@
 
 
                             <div class="col-12 d-grid gap-2 d-sm-flex">
-                                <button type="submit" class="btn btn-success">Responder</button>
+                                <button type="submit" class="btn btn-primary">Responder</button>
                                 <button type="button" id="btn-pular" class="btn btn-outline-secondary">Pular Rodada
                                 </button>
                             </div>
@@ -92,15 +92,19 @@
 
     <!-- histórico (ABAIXO do jogo) -->
     <!-- REMOVIDO max-width fixo; fluido no mobile -->
-    <div id="history-section" class="mx-auto pt-3 w-100" style="display:none;">
+    <div id="history-section" class="mx-auto  pt-1 px-2 w-100" style="display:none;">
         <div class="card shadow-sm">
             <div class="card-body">
                 <h2 class="h6 mb-3">Histórico da partida</h2>
-                <ul id="hist-list" class="list-group list-group-flush small"></ul>
+                <div id="hist-list" class="accordion"></div>
+
             </div>
         </div>
     </div>
 
+    <div id="restart-bottom" class="text-center mt-3" style="display:none;">
+        <button id="btn-reiniciar2" type="button" class="btn btn-primary">Jogar Novamente</button>
+    </div>
 </div><!-- /container -->
 
 <!-- Toasts (Bootstrap) -->

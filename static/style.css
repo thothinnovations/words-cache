@@ -1,7 +1,9 @@
+/* fallback p/ quando o editor não “vê” o Bootstrap por CDN */
+:root { --bs-border-color: #dee2e6; }
+
 /* ===== Base (desktop/tablet) ===== */
 body {
   font-family: Arial, sans-serif;
-  background-color: #f0f0f0;
 }
 
 .container {
@@ -11,10 +13,24 @@ body {
   border-radius: 10px;
   box-shadow: 0 0 10px rgba(0,0,0,.1);
 }
+.rel-chips {
+  --bs-badge-font-size: 1.1rem;
+  --bs-badge-padding-y: 1.1rem;
+  --bs-badge-padding-x: .8em;
+}
+
+.btn-primary {
+  --bs-btn-bg:#1e40af;
+  --bs-btn-border-color:#1e40af;
+  --bs-btn-hover-bg:#1b3a9e;
+  --bs-btn-hover-border-color:#1b3a9e;
+  --bs-btn-active-bg:#183390;
+  --bs-btn-active-border-color:#183390;
+}
 
 h1 {
   font-size: 2rem;
-  margin: 0 0 1.6875rem 0; /* zera top padrão + mantém bottom */
+  margin: 0 0 1.6875rem 0;
 }
 
 /* Inputs / botões */
@@ -32,7 +48,9 @@ button { padding: 15px 25px; font-size: 1rem; }
   border: 1px solid #ddd;
   border-radius: 4px;
 }
-
+#hist-list .accordion-body > .card:last-of-type .card-body {
+  padding: .5rem 1rem; /* top/bottom, left/right */
+}
 /* Largura máxima dos blocos centrais */
 #game-container,
 #history-section {
@@ -47,12 +65,9 @@ button { padding: 15px 25px; font-size: 1rem; }
 #palavra-principal .word { display: block; font-weight: 700; }
 
 /* ===== Toasts ===== */
-#toastContainer {
-  z-index: 2000;          /* acima dos cards */
-  pointer-events: none;   /* não bloquear cliques do app */
-}
+#toastContainer { z-index: 2000; pointer-events: none; }
 #toastContainer .toast {
-  pointer-events: auto;   /* permitir clicar no X */
+  pointer-events: auto;
   margin-bottom: .5rem;
 }
 
@@ -64,18 +79,19 @@ button { padding: 15px 25px; font-size: 1rem; }
 /* ===== Histórico (acordeon alinhado) ===== */
 #hist-list .list-group-item {
   padding: 0;
-  border-width: 0 0 1px 0;  /* separador horizontal */
+  border-width: 0 0 1px 0;
   border-radius: 0;
 }
 #hist-list .list-group-item:last-child { border-bottom: 0; }
 
 #hist-list .hist-header {
   display: grid;
-  grid-template-columns: 1fr auto;  /* texto à esquerda, badge à direita */
+  grid-template-columns: 1fr auto;
   align-items: start;
   gap: .5rem;
-  padding: .5rem 1rem;              /* padding lateral consistente */
+  padding: .5rem 1rem;
 }
+
 
 #hist-list .hist-toggle {
   display: block;
@@ -83,14 +99,11 @@ button { padding: 15px 25px; font-size: 1rem; }
   text-align: left;
   padding: 0;
   text-decoration: none;
-  white-space: normal;               /* pode quebrar linhas */
+  white-space: normal;
 }
 
-#hist-list .hist-badge { justify-self: end; } /* alinha o badge na borda direita */
-
-#hist-list .collapse .hist-body {             /* corpo do acordeon alinhado ao header */
-  padding: 0 1rem .5rem;
-}
+#hist-list .hist-badge { justify-self: end; }
+#hist-list .collapse .hist-body { padding: 0 1rem .5rem; }
 
 /* Chips das related words */
 .badge.text-bg-light.border {
@@ -99,55 +112,121 @@ button { padding: 15px 25px; font-size: 1rem; }
   border-color: #dee2e6;
 }
 
-/* ================================
-   Mobile (apenas durante o jogo)
-   ================================ */
+/* ===== Cada RODADA bem delimitada (borda completa + respiro) ===== */
+#hist-list .accordion-item {
+  margin-bottom: 12px;
+  border: 1px solid var(--bs-border-color, #dee2e6) !important; /* topo incluso */
+  border-radius: .5rem;
+  overflow: hidden;       /* deixa o raio “pegar” nos filhos */
+  background: #fff;
+}
+#hist-list .accordion-item:last-child { margin-bottom: 0; }
+#hist-list .accordion-item:not(:first-of-type) {
+  border-top: 1px solid var(--bs-border-color, #dee2e6) !important;
+}
+#hist-list .accordion-button { box-shadow: none; }
+#hist-list .accordion-button:not(.collapsed){
+  border-bottom: 1px solid var(--bs-border-color, #dee2e6);
+}
+
+/* ===== Cards internos (Tentativas / Palavras relacionadas) ===== */
+/* Remove QUALQUER espaço vertical entre eles */
+#hist-list .accordion-body .card { margin: 0; border-radius: 0; }
+
+/* Tentativas: cinza um pouco mais escuro */
+#hist-list .accordion-body > .card:first-of-type {
+  background: #f3f4f6;                     /* cinza suave */
+  border-top: 1px solid var(--bs-border-color, #dee2e6);
+  border-bottom: 1px solid var(--bs-border-color, #dee2e6);
+}
+#hist-list .accordion-body > .card:first-of-type .card-header {
+  background: rgba(0,0,0,.035);
+  border-bottom: 1px solid var(--bs-border-color, #dee2e6);
+  padding: .5rem 1rem;
+}
+
+/* Palavras relacionadas: cinza mais claro */
+#hist-list .accordion-body > .card:last-of-type {
+  background: #f7f8fa;
+  border-top: 1px solid var(--bs-border-color, #dee2e6);
+  border-bottom: 1px solid var(--bs-border-color, #dee2e6);
+}
+#hist-list .accordion-body > .card:last-of-type .card-header {
+  background: rgba(0,0,0,.02);
+  border-bottom: 1px solid var(--bs-border-color, #dee2e6);
+  padding: .5rem 1rem;
+}
+
+/* Headers internos sem “link azul” */
+#hist-list .btn-link {
+  color: inherit !important;
+  text-decoration: none !important;
+  padding: 0;
+}
+#hist-list .btn-link:hover,
+#hist-list .btn-link:focus {
+  color: inherit !important;
+  text-decoration: none !important;
+}
+
+/* Bordas leves apenas dentro da lista de tentativas (opcional) */
+#hist-list .list-group-item { border-left: 0; border-right: 0; }
+
+/* ===== Mobile (apenas durante o jogo) ===== */
 @media (max-width: 576px) {
-  /* ativa quando o body tiver .playing-mobile (definido via JS) */
   body.playing-mobile {
-    display: block !important;          /* cancela o flex do body */
-    min-height: auto !important;        /* cancela min-vh-100 */
+    display: block !important;
+    min-height: auto !important;
     align-items: flex-start !important;
     justify-content: flex-start !important;
     padding-top: calc(env(safe-area-inset-top, 0px) + 4px);
-    background-color: #f8f9fa !important; /* equivalente ao .bg-light */
+    background-color: #f8f9fa !important;
   }
-
-  /* Visual “sem card” durante o jogo */
   body.playing-mobile #game-container .card,
   body.playing-mobile #history-section .card {
     background: transparent;
     border: none;
     box-shadow: none;
   }
-
-  /* Container mais compacto */
   body.playing-mobile .container {
     margin-top: 0 !important;
     padding: 12px 12px 20px !important;
     background: transparent;
     box-shadow: none;
   }
-
-  /* Card-body sem padding extra */
   body.playing-mobile #game-container .card-body,
   body.playing-mobile #history-section .card-body {
     padding: 0 !important;
   }
-
-  /* Toasts centralizadas embaixo (JS já posiciona o container) */
-  #toastContainer { width: 100%; padding-left: 12px !important; padding-right: 12px !important; }
+  #toastContainer {
+    width: 100%;
+    padding-left: 12px !important;
+    padding-right: 12px !important;
+  }
   #toastContainer .toast { width: min(100%, 480px); margin: 0; }
 
-  /* Título e palavra principal menores */
   body.playing-mobile h1 { font-size: 1.6rem; margin-bottom: 0.75rem; }
   body.playing-mobile #palavra-principal { font-size: 1rem !important; }
 
-  /* Respiro sutil entre blocos */
   body.playing-mobile .mb-3 { margin-bottom: 0.9rem !important; }
   body.playing-mobile .mb-4 { margin-bottom: 1.1rem !important; }
 
-  /* Fim de jogo: mais respiro no mobile */
   #btn-reiniciar { margin-bottom: 1rem; }
   #game-over     { margin-bottom: 1.5rem !important; }
 }
+
+/* ---------- Mostrar/ocultar “Palavras relacionadas” ---------- */
+/* por padrão, escondidas enquanto a partida não terminou */
+body:not(.game-finished) #hist-list .accordion-body > .card:last-of-type {
+  display: none;
+}
+/* quando o jogo termina (o JS adiciona .game-finished ao <body>) */
+body.game-finished #hist-list .accordion-body > .card:last-of-type {
+  display: block;
+}
+
+/* Cabeçalho clicável sem azul/link */
+.hist-sec-toggle { cursor: pointer; color: inherit; text-decoration: none; }
+
+/* Evita “buracos” extras dentro da mesma rodada */
+#hist-list .accordion-body { padding-bottom: .5rem; }

@@ -83,8 +83,11 @@ async def obter_palavra_com_contexto(db: AntonymsContextDb, palavras_disponiveis
     for palavra in candidatas:
         contexts_from_cache = await db.list_antonyms_contexts(main_word=palavra)
         if contexts_from_cache:
-            logging.info(f"Palavra '{palavra}' encontrada no cache com {len(contexts_from_cache)} contexto(s).")
-            return palavra
+            ids = [(c.get("antonyms_context_id") or c.get("id")) for c in contexts_from_cache if c]
+            logging.info("Palavra '%s' encontrada no cache com %d contexto(s). IDs: %s",
+                         palavra, len(contexts_from_cache), ids)
+
+        return palavra
 
     return None
 
