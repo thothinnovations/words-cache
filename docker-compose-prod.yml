@@ -1,39 +1,47 @@
-version: '3.8'
-
 services:
-
-  nginx:
-    image: nginx:bullseye
-    depends_on:
-      - app
+  traefik:
+    image: traefik:latest
+    container_name: traefik
+    restart: unless-stopped
     ports:
       - "80:80"
       - "443:443"
     volumes:
-      - ./nginx.conf:/etc/nginx/nginx.conf:ro
-      - letsencrypt:/etc/letsencrypt
+      - "./traefik.yml:/etc/traefik/traefik.yml:ro"
+      - "./traefik-data/acme.json:/letsencrypt/acme.json"
+      - "/var/run/docker.sock:/var/run/docker.sock:ro"
+    environment:
+      - "CLOUDFLARE_EMAIL=${CLOUDFLARE_EMAIL}"
+      - "CLOUDFLARE_API_TOKEN=${CLOUDFLARE_API_TOKEN}"
     networks:
-      - app-network
-
-  certbot:
-    image: certbot/dns-cloudflare:latest
-    entrypoint: /bin/sh
-    volumes:
-      - letsencrypt:/etc/letsencrypt
-      - ./cloudflare.ini:/opt/cloudflare.ini:ro
-    networks:
-      - app-network
+      - webnet
 
   app:
     build: .
+    container_name: app
     restart: unless-stopped
-    ports:
-      - "3000:3000"
-    command: ["uvicorn", "app:app", "--host", "0.0.0.0", "--port", "3000"]
+    command: ["uvicorn", "main:app", "--host", "0.0.0.0", "--port", "3000"]
     depends_on:
       - redis
+    labels:
+      - "traefik.enable=true"
+      - "traefik.docker.network=webnet"
+
+      # Single router for HTTPS traffic on both www and non-www domains
+      - "traefik.http.routers.app-secure.rule=Host(`${DOMAIN_NAME}`) || Host(`www.${DOMAIN_NAME}`)"
+      - "traefik.http.routers.app-secure.entrypoints=websecure"
+      - "traefik.http.routers.app-secure.service=app-service"
+      - "traefik.http.routers.app-secure.tls.certresolver=letsencrypt"
+
+      # Middleware to redirect www to non-www (https://www.machwheel.com -> https://machwheel.com)
+      - "traefik.http.routers.app-secure.middlewares=redirect-www@docker"
+      - "traefik.http.middlewares.redirect-www.redirectregex.regex=^https://www\\.(.*)"
+      - "traefik.http.middlewares.redirect-www.redirectregex.replacement=https://$${1}"
+
+      # Define the application service for Traefik
+      - "traefik.http.services.app-service.loadbalancer.server.port=3000"
     networks:
-      - app-network
+      - webnet
 
   redis:
     image: redis/redis-stack:latest
@@ -45,7 +53,7 @@ services:
       - "127.0.0.1:6379:6379"
       - "127.0.0.1:8001:8001"
     networks:
-      - app-network
+      - webnet
     healthcheck:
       test: ["CMD", "redis-cli", "ping"]
       interval: 1s
@@ -53,9 +61,9 @@ services:
       retries: 30
 
 networks:
-  app-network:
+  webnet:
+    name: webnet
     driver: bridge
 
 volumes:
   redis-data:
-  letsencrypt:
