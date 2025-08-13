@@ -31,6 +31,8 @@ services:
     environment:
       - "CLOUDFLARE_EMAIL=${CLOUDFLARE_EMAIL}"
       - "CLOUDFLARE_API_TOKEN=${CLOUDFLARE_API_TOKEN}"
+      - "CLOUDFLARE_DNS_API_TOKEN=${CLOUDFLARE_API_TOKEN}"
+      - "CLOUDFLARE_ZONE_API_TOKEN=${CLOUDFLARE_API_TOKEN}"
     networks:
       - webnet
 
