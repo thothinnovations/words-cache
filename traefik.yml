@@ -12,13 +12,3 @@ entryPoints:
           scheme: https
   websecure:
     address: ":443"
-
-certificatesResolvers:
-  letsencrypt:
-    acme:
-      email: ${ACME_EMAIL}
-      storage: /letsencrypt/acme.json
-      dnsChallenge:
-        provider: cloudflare
-        # Remove the following line for production certificates
-        # caServer: "https://acme-staging-v02.api.letsencrypt.org/directory"

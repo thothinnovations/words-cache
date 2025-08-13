@@ -3,6 +3,11 @@ services:
     image: traefik:latest
     container_name: traefik
     restart: unless-stopped
+    command:
+      # Dynamic configurations that need environment variables should be placed here!
+      - "--certificatesresolvers.letsencrypt.acme.email=${ACME_EMAIL}"
+      - "--certificatesresolvers.letsencrypt.acme.storage=/letsencrypt/acme.json"
+      - "--certificatesresolvers.letsencrypt.acme.dnschallenge.provider=cloudflare"
     ports:
       - "80:80"
       - "443:443"
