@@ -14,6 +14,3 @@ RUN pip install --no-cache-dir --trusted-host pypi.python.org -r requirements.tx
 
 # Copy the rest of the application code into the container at /app
 COPY . .
-
-# Command to run the application when the container launches
-CMD ["python", "main.py"]
