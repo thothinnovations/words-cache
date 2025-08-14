@@ -1,5 +1,6 @@
 import logging
 import random
+import re
 import time
 from typing import Optional
 
@@ -44,7 +45,7 @@ def contexto_publico(ctx: dict | None) -> dict:
     """Retorna apenas o que pode ir para o cliente (nunca related_words)."""
     ctx = ctx or {}
     return {
-        "antonyms_context_id": ctx.get("antonyms_context_id"),
+        "antonyms_context_id": ctx.get("antonyms_context_id") or ctx.get("id"),
         "context_number": ctx.get("context_number"),
         "context_tip": ctx.get("context_tip") or "—",
     }
@@ -230,31 +231,30 @@ async def submeter_resposta(resposta: dict):
         }
 
     tempo_decorrido = max(0, int(time.time() - (estado_do_jogo["tempo_inicio_rodada"] or time.time())))
-    resposta_original = (resposta.get("palavra_jogador") or "").strip().lower()
-    resposta_norm = _norm(resposta_original)
+    resposta_original = (resposta.get("palavra_jogador") or "").strip()
     logging.info("Resposta (original): %s", resposta_original)
 
     # "Pular" (resposta vazia): avança com 0
-    if resposta_norm == "":
+    if _norm_basic(resposta_original) == "":
         return _avancar_para_proxima_rodada(pontuacao_rodada=0, acertou=False)
 
     # contexto e lista de antônimos (server-side)
     contexto_corrente = estado_do_jogo.get("contexto_corrente") or {}
-    antonyms_norm = [_norm(w) for w in (contexto_corrente.get("related_words") or [])]
+    related = contexto_corrente.get("related_words") or []
 
     # tentativa atual (após submeter esta)
     tentativa_atual = estado_do_jogo["tentativas_usadas"] + 1
     max_tentativas = estado_do_jogo.get("max_tentativas", 5)
 
-    # checa acerto
+    # matching robusto: compara conjuntos de variantes
+    resposta_variants = _norm_variants(resposta_original)
     posicao_sinonimo = -1
-    acertou = False
-    try:
-        posicao_sinonimo = antonyms_norm.index(resposta_norm)
-        acertou = True
-    except ValueError:
-        posicao_sinonimo = -1
-        acertou = False
+    for i, w in enumerate(related):
+        if _norm_variants(w) & resposta_variants:
+            posicao_sinonimo = i
+            break
+
+    acertou = (posicao_sinonimo >= 0)
 
     # Se acertou: soma acerto, calcula pontos (base + bônus de tentativa) e avança
     if acertou:
@@ -272,13 +272,12 @@ async def submeter_resposta(resposta: dict):
         return _avancar_para_proxima_rodada(pontuacao_rodada=pontuacao_rodada, acertou=True)
 
     # Não acertou
-    # Atualiza tentativas usadas
     estado_do_jogo["tentativas_usadas"] = tentativa_atual
 
     if tentativa_atual < max_tentativas:
         # Permanece na mesma rodada, sem pontuação
-        tent_rest = max_tentativas - tentativa_atual
         rodada_atual_data = rodadas[idx_atual]
+        tent_rest = max_tentativas - tentativa_atual
         return {
             "status": "mesma_rodada",
             "rodada": estado_do_jogo["rodada_atual"],
@@ -292,42 +291,53 @@ async def submeter_resposta(resposta: dict):
         }
 
     # Errou na 5ª (ou mais): avança com 0
-    estado_do_jogo["tentativas_usadas"] = 0  # por garantia
+    estado_do_jogo["tentativas_usadas"] = 0
     return _avancar_para_proxima_rodada(pontuacao_rodada=0, acertou=False)
 
 
 
-def _norm(s: str) -> str:
-    if s is None: return ""
+
+def _norm_basic(s: str) -> str:
+    if s is None:
+        return ""
     s = unicodedata.normalize("NFD", s)
     s = "".join(c for c in s if unicodedata.category(c) != "Mn")
-    return s.lower().strip()
+    s = s.lower().strip()
+    # colapsa espaços múltiplos
+    s = re.sub(r"\s{2,}", " ", s)
+    return s
 
-@app.get("/related_words")
-async def related_words(main_word: str, context_number: int | None = None):
-    # 1) tenta buscar só pelos contextos da main_word
-    ctxs = await db.list_antonyms_contexts(main_word=main_word)
+# compatibilidade com chamadas antigas
+def _norm(s: str) -> str:
+    return _norm_basic(s)
 
-    # 2) se vier vazio, varre todos e filtra por nome normalizado (acentos/caixa)
-    if not ctxs:
-        todos = await db.list_antonyms_contexts()
-        mw = _norm(main_word)
-        ctxs = [c for c in (todos or []) if _norm(c.get("main_word")) == mw]
+def _norm_variants(s: str) -> set[str]:
+    """
+    Gera formas equivalentes: sem acento, minúscula, hífen<->espaço,
+    removendo hífen e/ou espaços, e normalizando tipos de traço.
+    """
+    b = _norm_basic(s)
+    b = b.replace("–", "-").replace("—", "-").replace("_", "-")
+    v = {b}
+    v.add(b.replace("-", " "))
+    v.add(b.replace("-", ""))   # sem hífen
+    v.add(b.replace(" ", ""))   # sem espaços
+    v.add(b.replace("-", " ").strip())
+    return {re.sub(r"\s{2,}", " ", x).strip() for x in v}
 
-    alvo = None
-    # 3) tenta bater pelo número
-    if context_number is not None:
-        for c in ctxs or []:
-            try:
-                if int(c.get("context_number", -1)) == int(context_number):
-                    alvo = c
-                    break
-            except:
-                pass
+@app.get("/contexto/{context_id}")
+async def get_contexto_by_id(context_id: int):
+    """
+    Busca um contexto específico pelo seu ID único.
+    Esta rota é mais segura para o histórico do que /related_words.
+    """
+    if db is None:
+        raise HTTPException(status_code=500, detail="DB não inicializado.")
 
-    # 4) fallback: pega o primeiro contexto que tenha related_words (ou o primeiro da lista)
-    if not alvo and ctxs:
-        alvo = next((c for c in ctxs if c.get("related_words")), ctxs[0])
+    contexto = await db.get_antonyms_context(context_id)
+    if not contexto:
+        raise HTTPException(status_code=404, detail="Contexto não encontrado.")
 
-    words = [w for w in (alvo or {}).get("related_words", []) if w]
+    # Retorna apenas as palavras, mas poderia retornar o objeto todo se quisesse
+    words = [w for w in contexto.get("related_words", []) if w]
     return {"status": "sucesso", "related_words": words}

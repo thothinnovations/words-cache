@@ -421,18 +421,16 @@ function renderHistory() {
       }
       if (relCollapse.dataset.loaded === '1') return;
 
-      try {
+     try {
         let words = [];
         if (roundItem.contextId) {
-          const res1 = await api(`/contexto/${roundItem.contextId}`);
-          words = (res1.contexto && res1.contexto.related_words) || [];
+          // Usa a nova rota, que busca pelo ID único e garantido
+          const res = await api(`/contexto/${roundItem.contextId}`);
+          words = res.related_words || [];
+        } else {
+          // Fallback caso o contextId não tenha sido salvo por algum motivo
+          throw new Error('ID do contexto não encontrado no histórico da rodada.');
         }
-        if ((!words || words.length === 0) && roundItem.word && roundItem.contextNumber != null) {
-          const url = `/related_words?main_word=${encodeURIComponent(roundItem.word)}&context_number=${encodeURIComponent(roundItem.contextNumber)}`;
-          const res2 = await api(url);
-          words = res2.related_words || [];
-        }
-
         const wrap = document.createElement('div');
         wrap.className = 'd-flex flex-wrap rel-chips gap-3';
 
@@ -451,9 +449,13 @@ function renderHistory() {
         relBody.innerHTML = '';
         relBody.appendChild(wrap);
         relCollapse.dataset.loaded = '1';
-      } catch {
+      } catch (err) {
+
+        console.error('Falha ao carregar palavras relacionadas:', err);
+
         relBody.className = 'card-body text-danger small';
-        relBody.textContent = 'Erro ao carregar palavras relacionadas.';
+
+        relBody.textContent = err.message || 'Erro ao carregar palavras relacionadas.';
       }
     });
 
