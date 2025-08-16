@@ -6,11 +6,13 @@ services:
     restart: unless-stopped
     ports:
       - "3000:3000"
-    command: ["uvicorn", "app:app", "--host", "0.0.0.0", "--port", "3000"]
+    command: ["uvicorn", "app:app", "--host", "0.0.0.0", "--port", "3000", "--proxy-headers"]
     depends_on:
       - redis
     networks:
       - app-network
+    env_file:
+      - .env
 
   redis:
     image: redis/redis-stack:latest

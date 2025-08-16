@@ -75,6 +75,79 @@ function showToast({title = '', text = '', variant = 'primary', delay = 3500} = 
     toast.show();
 }
 
+function openLoginPopup(provider) {
+    const url = `/login/${provider}`;
+    // Abre uma nova janela para o fluxo OAuth
+    window.open(url, 'OAuth', 'width=800,height=600');
+}
+
+
+async function checkUserStatus() {
+    const userSessionEl = document.getElementById('user-session');
+    try {
+        const data = await api('/api/me');
+        if (data.logged_in) {
+            userSessionEl.innerHTML = `
+                <div class="d-flex align-items-center justify-content-center gap-2">
+                    <img src="${data.user.picture}" alt="${data.user.name}" width="32" height="32" class="rounded-circle">
+                    <span class="fw-semibold">${data.user.name}</span>
+                    <button id="btn-logout" class="btn btn-sm btn-outline-dark">Sair</button>
+                </div>
+            `;
+            document.getElementById('btn-logout').addEventListener('click', async () => {
+                await api('/logout', { method: 'POST' });
+                window.location.reload();
+            });
+        } else {
+            // A MUDANÇA É AQUI:
+            userSessionEl.innerHTML = `
+                <div class="d-flex align-items-center justify-content-center gap-3">
+<!--                    <span>Login com</span>-->
+                    <button id="btn-login-google" type="button" class="btn btn-google-icon" title="Login com Google">
+                        <i class="bi bi-google"></i>
+                    </button>
+                </div>
+            `;
+            document.getElementById('btn-login-google').addEventListener('click', () => openLoginPopup('google'));
+        }
+    } catch (err) {
+        console.error("Erro ao verificar status do usuário:", err);
+        userSessionEl.innerHTML = '<p class="text-danger">Não foi possível conectar.</p>';
+    }
+}
+
+// Função para buscar e renderizar o leaderboard
+async function renderLeaderboard() {
+    const leaderboardSection = document.getElementById('leaderboard-section');
+    const listEl = document.getElementById('leaderboard-list');
+    try {
+        const data = await api('/api/leaderboard');
+        if (data.leaderboard && data.leaderboard.length > 0) {
+            let html = '<ul class="list-group">';
+            data.leaderboard.forEach(player => {
+                html += `
+                    <li class="list-group-item d-flex justify-content-between align-items-center">
+                        <div class="d-flex align-items-center gap-3">
+                            <span class="fw-bold">${player.rank}.</span>
+                            <img src="${player.picture}" alt="${player.name}" width="32" height="32" class="rounded-circle">
+                            <span>${player.name}</span>
+                        </div>
+                        <span class="badge bg-warning text-dark rounded-pill">${player.score}</span>
+                    </li>
+                `;
+            });
+            html += '</ul>';
+            listEl.innerHTML = html;
+            leaderboardSection.style.display = 'block';
+        } else {
+            leaderboardSection.style.display = 'none';
+        }
+    } catch (err) {
+        console.error("Erro ao carregar leaderboard:", err);
+        leaderboardSection.style.display = 'none';
+    }
+}
+
 /* ===== Estado ===== */
 const state = {
     tempoInicio: null,
@@ -220,11 +293,16 @@ function finalizeRoundHistory({score, seconds}) {
 }
 
 /* ===== Render do histórico ===== */
+// script.js
+
 function renderHistory() {
     if (!histListEl) return;
     histListEl.innerHTML = '';
 
-    const finished = !state.partidaEmAndamento;
+    // CORREÇÃO: A fonte da verdade para "jogo finalizado" é a classe no body.
+    // Isso garante que, mesmo que a renderização aconteça um pouco antes,
+    // a verificação para liberar as palavras relacionadas funcionará.
+    const finished = document.body.classList.contains('game-finished');
 
     state.history.forEach((roundItem, idx) => {
         const accItem = document.createElement('div');
@@ -322,7 +400,8 @@ function renderHistory() {
         const relCollapse = rel.querySelector(`#${relId}`);
         relCollapse.addEventListener('show.bs.collapse', async () => {
             const relBody = relCollapse.querySelector('.card-body');
-            if (!finished) {
+            // CORREÇÃO: A checagem agora é feita pela classe no body
+            if (!document.body.classList.contains('game-finished')) {
                 relBody.textContent = 'Disponível ao final do jogo.';
                 return;
             }
@@ -537,6 +616,9 @@ async function onSubmit(evt) {
             stopTotalTimer();
             if (el.duracaoFinal) el.duracaoFinal.textContent = fmtDuracao(totalSecs);
             if (el.finalScore) el.finalScore.textContent = data.pontuacao_final;
+
+            document.body.classList.add('game-finished'); // Garante que as respostas podem ser vistas
+            renderLeaderboard();
         } else {
             alert(data.erro || 'Resposta inesperada do servidor.');
         }
@@ -578,6 +660,9 @@ async function onSkip() {
             stopTotalTimer();
             if (el.duracaoFinal) el.duracaoFinal.textContent = fmtDuracao(totalSecs);
             if (el.finalScore) el.finalScore.textContent = data.pontuacao_final;
+
+            document.body.classList.add('game-finished'); // <-- Libera a visualização das respostas
+            renderLeaderboard();
         } else {
             alert(data.erro || 'Resposta inesperada do servidor.');
         }
@@ -725,3 +810,14 @@ document.addEventListener('focusout', (e) => {
 window.addEventListener('orientationchange', unlockZoom);
 window.addEventListener('pageshow', unlockZoom);
 
+if (document.readyState === 'loading') {
+    document.addEventListener('DOMContentLoaded', () => {
+        initUI();
+        checkUserStatus();
+        renderLeaderboard();
+    });
+} else {
+    initUI();
+    checkUserStatus();
+    renderLeaderboard();
+}

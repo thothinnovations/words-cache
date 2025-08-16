@@ -8,4 +8,6 @@ fastapi
 uvicorn
 jinja2
 httpx
+Authlib
 openai
+itsdangerous

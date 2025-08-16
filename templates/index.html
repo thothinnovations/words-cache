@@ -2,8 +2,8 @@
 <html lang="pt-BR">
 <head>
     <meta charset="UTF-8"/>
-   <meta name="viewport"
-      content="width=device-width, initial-scale=1, viewport-fit=cover, maximum-scale=1, user-scalable=no">
+    <meta name="viewport"
+          content="width=device-width, initial-scale=1, viewport-fit=cover, maximum-scale=1, user-scalable=no">
 
     <title>Jogo de Antônimos</title>
 
@@ -22,7 +22,6 @@
 <div class="orb o3"></div>
 
 <main class="container py-3" style="max-width:1080px;">
-    <!-- HERO -->
     <section class="hero mb-4 position-relative">
         <div class="shine"></div>
         <div class="d-flex align-items-center justify-content-between flex-wrap gap-3">
@@ -31,7 +30,8 @@
                 <div>
                     <h1 class="gradient-title display-6 mb-2">Jogo de Antônimos</h1>
                     <p class="mb-0 lead" style="color:rgba(15,23,42,.85)">
-                        Velocidade + precisão = pontuação insana.
+                        Pense rápido, acerte o antônimo e domine o placar.
+                    </p>
                 </div>
             </div>
             <div class="text-end">
@@ -45,9 +45,7 @@
         </div>
     </section>
 
-    <!-- ÁREA DO JOGO -->
     <section id="game-container" class="mb-4">
-        <!-- Rodada (oculta até iniciar) -->
         <div id="game-info" class="card glow-card mb-3" style="display:none">
             <div class="card-body">
                 <div class="d-flex align-items-center justify-content-between">
@@ -90,7 +88,6 @@
             </div>
         </div>
 
-        <!-- Fim de jogo -->
         <div id="game-over" class="card glow-card mb-3" style="display:none">
             <div class="card-body">
                 <h2 class="h6 mb-2"><i class="bi bi-trophy-fill text-warning"></i> Fim de jogo!</h2>
@@ -119,14 +116,12 @@
             </div>
         </div>
 
-        <!-- Botão fixo (mobile) controlado pelo JS -->
         <div id="restart-bottom" class="d-none">
             <button type="button" class="btn btn-aurora w-100 mt-2">
                 <span class="shine"></span><i class="bi bi-play-fill me-1"></i> Jogar de novo
             </button>
         </div>
 
-        <!-- Histórico -->
         <section id="history-section" class="card glow-card mb-4">
             <div class="card-body">
                 <div class="d-flex align-items-center justify-content-between">
@@ -136,8 +131,7 @@
                 <div id="hist-list" class="accordion mt-3"></div>
             </div>
         </section>
-
-        <!-- Ajuda rápida -->
+        <div id="user-session" class="text-center my-3"></div>
         <section id="help-section" class="card glow-card">
             <div class="card-body">
                 <div class="d-flex align-items-start gap-3">
@@ -156,8 +150,15 @@
             </div>
         </section>
     </section>
-</main>
+    <section id="leaderboard-section" class="card glow-card mb-4" style="display:none;">
+        <div class="card-body">
+            <h3 class="h6 m-0"><i class="bi bi-trophy-fill text-warning me-1"></i> Leaderboard</h3>
+            <div id="leaderboard-list" class="mt-3">
+            </div>
+        </div>
+    </section>
 
+</main>
 <!-- TOASTS -->
 <div id="toastContainer" class="toast-container position-fixed top-0 end-0 p-3"></div>
 
