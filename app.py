@@ -18,8 +18,7 @@ from fastapi.templating import Jinja2Templates
 
 from cache.client import AntonymsContextDb
 from cache.configuration import create_antonyms_context_index
-from cache.helpers import calcular_pontuacao_rodada
-
+from cache.helpers import calcular_pontos_palavra_pa, calcular_pontos_tempo
 from main import listar_palavras_disponiveis, obter_palavra_com_contexto
 
 logging.basicConfig(level=logging.INFO, format="%(asctime)s - %(levelname)s - %(message)s")
@@ -77,18 +76,13 @@ def contexto_publico(ctx: dict | None) -> dict:
         "context_tip": ctx.get("context_tip") or "—",
     }
 
-
-def bonus_tentativa(tentativas_usadas_apos_esta: int) -> int:
+def bonus_tentativa(tentativas_usadas_nesta_rodada: int) -> int:
     """
-    Bônus de tentativa:
-      1ª tentativa: 400
-      2ª: 300
-      3ª: 200
-      4ª: 100
-      5ª: 0
+    Bônus de tentativa com a regra 500-375-250-125-0.
     """
-    # 400 - 100*(n-1), limitado a [0, 400]
-    return max(0, 400 - 100 * (tentativas_usadas_apos_esta - 1))
+    bonuses = [500, 375, 250, 125, 0]
+    index = tentativas_usadas_nesta_rodada - 1
+    return bonuses[index] if 0 <= index < len(bonuses) else 0
 
 
 # =========================
@@ -222,57 +216,55 @@ async def iniciar_partida():
     }
 
 
-async def _avancar_para_proxima_rodada(request: Request, pontuacao_rodada: int, acertou: bool):
-    """
-    Avança para a próxima rodada (ou finaliza), zerando tentativas_usadas,
-    atualizando tempo e contexto. Retorna o payload de resposta.
-    """
+async def _avancar_para_proxima_rodada(
+        request: Request, pontuacao_rodada: int, acertou: bool,
+        pontos_palavra: int, pontos_tempo: int, pontos_bonus: int, resposta_correta: str
+):
     global estado_do_jogo
-
-    rodadas = estado_do_jogo["rodadas"]
-    total_rodadas = len(rodadas)
-
-    # soma no total
     estado_do_jogo["pontuacao_total"] += pontuacao_rodada
 
-    # próxima
-    proximo_idx = estado_do_jogo["rodada_atual"]  # pois rodada_atual é 1-based
-    if proximo_idx >= total_rodadas:
-        # Fim de jogo: Salva a pontuação antes de retornar
-        estado_do_jogo["partida_em_andamento"] = False
-        pontuacao_final = estado_do_jogo["pontuacao_total"]
+    proximo_idx = estado_do_jogo["rodada_atual"]
 
-        # LINHA CRÍTICA ADICIONADA: Salva a pontuação no leaderboard
-        await _salvar_pontuacao_no_leaderboard(request, pontuacao_final)
-
-        return {
-            "status": "fim",
-            "pontuacao_final": pontuacao_final,
-            "pontuacao_rodada": pontuacao_rodada,
-            "acertou": acertou,
-            "rodadas_acertadas": estado_do_jogo["rodadas_acertadas"],
-        }
-
-    # ainda há próxima
-    estado_do_jogo["rodada_atual"] = proximo_idx + 1
-    rodada_data_proxima = rodadas[proximo_idx]
-    contexto_escolhido = random.choice(rodada_data_proxima["contextos"])
-
-    estado_do_jogo["tempo_inicio_rodada"] = time.time()
-    estado_do_jogo["contexto_corrente"] = contexto_escolhido
-    estado_do_jogo["tentativas_usadas"] = 0  # reseta tentativas para a nova rodada
-
-    return {
-        "status": "proxima_rodada",
-        "rodada": estado_do_jogo["rodada_atual"],
-        "palavra_principal": rodada_data_proxima["palavra_principal"],
-        "contexto_da_rodada": contexto_publico(contexto_escolhido),
-        "pontuacao_total": estado_do_jogo["pontuacao_total"],
+    # Monta o payload com os dados da rodada que ACABOU de terminar
+    payload = {
         "pontuacao_rodada": pontuacao_rodada,
         "acertou": acertou,
         "rodadas_acertadas": estado_do_jogo["rodadas_acertadas"],
-        "tentativas_restantes": estado_do_jogo["max_tentativas"],
+        "pontuacao_total": estado_do_jogo["pontuacao_total"],
+        "pontuacao_detalhada": {
+            "palavra": pontos_palavra,
+            "tempo": pontos_tempo,
+            "bonus": pontos_bonus
+        },
+        "resposta_correta": resposta_correta,
     }
+
+    # Verifica se o jogo terminou
+    if proximo_idx >= len(estado_do_jogo["rodadas"]):
+        estado_do_jogo["partida_em_andamento"] = False
+        await _salvar_pontuacao_no_leaderboard(request, estado_do_jogo["pontuacao_total"])
+        payload.update({"status": "fim", "pontuacao_final": estado_do_jogo["pontuacao_total"]})
+        return payload
+
+    # Prepara os dados para a PRÓXIMA rodada
+    rodada_data_proxima = estado_do_jogo["rodadas"][proximo_idx]
+    contexto_escolhido = random.choice(rodada_data_proxima["contextos"])
+
+    payload.update({
+        "status": "proxima_rodada",
+        "rodada": proximo_idx + 1,
+        "palavra_principal": rodada_data_proxima["palavra_principal"],
+        "contexto_da_rodada": contexto_publico(contexto_escolhido),
+        "tentativas_restantes": estado_do_jogo["max_tentativas"],
+    })
+
+    # Atualiza o estado do jogo para a próxima rodada
+    estado_do_jogo["rodada_atual"] += 1
+    estado_do_jogo["tempo_inicio_rodada"] = time.time()
+    estado_do_jogo["contexto_corrente"] = contexto_escolhido
+    estado_do_jogo["tentativas_usadas"] = 0
+
+    return payload
 
 
 async def _salvar_pontuacao_no_leaderboard(request: Request, pontuacao_final: int):
@@ -326,99 +318,59 @@ async def get_leaderboard():
 
     return {"leaderboard": leaderboard}
 
-@app.post("/submeter_resposta")
-async def submeter_resposta(request: Request, resposta: dict):
-    """
-    Responde a rodada:
-      - Se resposta vazia => tratar como "pular" (avança com 0).
-      - Se errar e ainda houver tentativas => status 'mesma_rodada' (não avança).
-      - Se errar na 5ª => avança com 0.
-      - Se acertar => pontua (base + bônus de tentativa) e avança.
-    """
-    global estado_do_jogo
 
+@app.post("/submeter_resposta", name="submeter_resposta")
+async def submeter_resposta(request: Request, resposta: dict):
+    global estado_do_jogo
     if not estado_do_jogo.get("partida_em_andamento"):
         raise HTTPException(status_code=409, detail="Partida não está em andamento.")
 
-    idx_atual = estado_do_jogo["rodada_atual"] - 1  # 0-based
-    rodadas = estado_do_jogo["rodadas"]
-    total_rodadas = len(rodadas)
-
-    if idx_atual < 0 or idx_atual >= total_rodadas:
-        estado_do_jogo["partida_em_andamento"] = False
-        pontuacao_final = estado_do_jogo.get("pontuacao_total", 0)
-        await _salvar_pontuacao_no_leaderboard(request, pontuacao_final)
-        return {
-            "status": "fim",
-            "pontuacao_final": pontuacao_final,
-            "pontuacao_rodada": 0,
-            "acertou": False,
-            "rodadas_acertadas": estado_do_jogo.get("rodadas_acertadas", 0),
-        }
-
-    tempo_decorrido = max(0, int(time.time() - (estado_do_jogo["tempo_inicio_rodada"] or time.time())))
+    tempo_decorrido = max(0, int(time.time() - (estado_do_jogo.get("tempo_inicio_rodada") or time.time())))
     resposta_original = (resposta.get("palavra_jogador") or "").strip()
-    logging.info("Resposta (original): %s", resposta_original)
 
-    # "Pular" (resposta vazia): avança com 0
-    if _norm_basic(resposta_original) == "":
-        return await _avancar_para_proxima_rodada(request, pontuacao_rodada=0, acertou=False)
-
-    # contexto e lista de antônimos (server-side)
-    contexto_corrente = estado_do_jogo.get("contexto_corrente") or {}
-    related = contexto_corrente.get("related_words") or []
-
-    # tentativa atual (após submeter esta)
+    contexto_corrente = estado_do_jogo.get("contexto_corrente", {})
+    related_words = contexto_corrente.get("related_words", [])
     tentativa_atual = estado_do_jogo["tentativas_usadas"] + 1
-    max_tentativas = estado_do_jogo.get("max_tentativas", 5)
 
-    # matching robusto: compara conjuntos de variantes
+    if not resposta_original:  # Trata o "Pular"
+        return await _avancar_para_proxima_rodada(request, 0, False, 0, 0, 0, "(pulado)")
+
     resposta_variants = _norm_variants(resposta_original)
     posicao_sinonimo = -1
-    for i, w in enumerate(related):
+    resposta_correta_encontrada = ""
+    for i, w in enumerate(related_words):
         if _norm_variants(w) & resposta_variants:
             posicao_sinonimo = i
+            resposta_correta_encontrada = w
             break
 
     acertou = (posicao_sinonimo >= 0)
 
-    # Se acertou: soma acerto, calcula pontos (base + bônus de tentativa) e avança
     if acertou:
         estado_do_jogo["rodadas_acertadas"] += 1
 
-        pontos_base = calcular_pontuacao_rodada(
-            True,
-            tempo_decorrido,
-            posicao_sinonimo,
-            contexto_corrente,
-        )
+        # Calcula cada componente da pontuação separadamente
+        pontos_palavra = calcular_pontos_palavra_pa(posicao_sinonimo, len(related_words))
+        pontos_tempo = calcular_pontos_tempo(tempo_decorrido)
         pontos_bonus = bonus_tentativa(tentativa_atual)
-        pontuacao_rodada = pontos_base + pontos_bonus
+        pontuacao_rodada = pontos_palavra + pontos_tempo + pontos_bonus
 
-        return await _avancar_para_proxima_rodada(request, pontuacao_rodada=pontuacao_rodada, acertou=True)
+        return await _avancar_para_proxima_rodada(
+            request, pontuacao_rodada, acertou,
+            pontos_palavra, pontos_tempo, pontos_bonus, resposta_correta_encontrada
+        )
 
     # Não acertou
     estado_do_jogo["tentativas_usadas"] = tentativa_atual
-
-    if tentativa_atual < max_tentativas:
-        # Permanece na mesma rodada, sem pontuação
-        rodada_atual_data = rodadas[idx_atual]
-        tent_rest = max_tentativas - tentativa_atual
+    if tentativa_atual < estado_do_jogo["max_tentativas"]:
         return {
             "status": "mesma_rodada",
             "rodada": estado_do_jogo["rodada_atual"],
-            "palavra_principal": rodada_atual_data["palavra_principal"],
-            "contexto_da_rodada": contexto_publico(contexto_corrente),
-            "pontuacao_total": estado_do_jogo["pontuacao_total"],
-            "pontuacao_rodada": 0,
-            "acertou": False,
-            "rodadas_acertadas": estado_do_jogo["rodadas_acertadas"],
-            "tentativas_restantes": tent_rest,
+            "tentativas_restantes": estado_do_jogo["max_tentativas"] - tentativa_atual,
         }
 
-    # Errou na 5ª (ou mais): avança com 0
-    estado_do_jogo["tentativas_usadas"] = 0
-    return await _avancar_para_proxima_rodada(request, pontuacao_rodada=0, acertou=False)
+    # Errou na última tentativa
+    return await _avancar_para_proxima_rodada(request, 0, False, 0, 0, 0, resposta_original)
 
 
 def _norm_basic(s: str) -> str:

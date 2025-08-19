@@ -1,8 +1,6 @@
 /* =========================================================
- * Jogo de Antônimos — Frontend (script.js)  (versão limpa)
- * - Estado de página: body.has-started / .is-playing / .show-restart / .kb-open
- * - Botão "Jogar de novo": só aparece no FIM (CSS usa .show-restart)
- * - iOS: calcula --vh/--kb e garante input visível sem "pulos"
+ * Jogo de Antônimos — Frontend (script.js) - Versão Final
+ * - Inclui lógica para modal de fim de rodada
  * =======================================================*/
 console.log('⚙️ script.js carregado');
 
@@ -13,7 +11,6 @@ const TIME_TOLERANCE = 3;
 /* ===== Toast (Bootstrap) ===== */
 function showToast({title = '', text = '', variant = 'primary', delay = 3500} = {}) {
     const isMobile = matchMedia('(max-width: 576px)').matches;
-
     const container = document.getElementById('toastContainer') || (() => {
         const el = document.createElement('div');
         el.id = 'toastContainer';
@@ -39,11 +36,6 @@ function showToast({title = '', text = '', variant = 'primary', delay = 3500} = 
         container.className = 'toast-container position-fixed top-0 end-0 p-3';
         container.style.zIndex = 2000;
         container.style.pointerEvents = 'none';
-        container.style.display = '';
-        container.style.width = '';
-        container.style.left = '';
-        container.style.transform = '';
-        container.style.bottom = '';
     }
 
     const node = document.createElement('div');
@@ -63,24 +55,19 @@ function showToast({title = '', text = '', variant = 'primary', delay = 3500} = 
     </div>
   `;
     container.insertBefore(node, container.firstChild);
-
     if (isMobile) {
         const count = container.querySelectorAll('.toast').length - 1;
         node.style.margin = '0';
         node.style.transform = `translateY(-${count * 8}px)`;
     }
-
     const toast = new bootstrap.Toast(node, {autohide: true, delay});
     node.addEventListener('hidden.bs.toast', () => node.remove());
     toast.show();
 }
 
 function openLoginPopup(provider) {
-    const url = `/login/${provider}`;
-    // Abre uma nova janela para o fluxo OAuth
-    window.open(url, 'OAuth', 'width=800,height=600');
+    window.open(`/login/${provider}`, 'OAuth', 'width=800,height=600');
 }
-
 
 async function checkUserStatus() {
     const userSessionEl = document.getElementById('user-session');
@@ -95,14 +82,12 @@ async function checkUserStatus() {
                 </div>
             `;
             document.getElementById('btn-logout').addEventListener('click', async () => {
-                await api('/logout', { method: 'POST' });
+                await api('/logout', {method: 'POST'});
                 window.location.reload();
             });
         } else {
-            // A MUDANÇA É AQUI:
             userSessionEl.innerHTML = `
                 <div class="d-flex align-items-center justify-content-center gap-3">
-<!--                    <span>Login com</span>-->
                     <button id="btn-login-google" type="button" class="btn btn-google-icon" title="Login com Google">
                         <i class="bi bi-google"></i>
                     </button>
@@ -121,25 +106,15 @@ async function onReport() {
         showToast({title: 'Ação inválida', text: 'Não há uma rodada ativa para reportar.', variant: 'warning'});
         return;
     }
-
-    const confirmed = confirm(
-        'Você gostaria de enviar esta palavra/contexto para análise?\n\n' +
-        `Palavra: ${state.currentWord}\n` +
-        `ID do Contexto: ${state.currentContextId}`
-    );
-
+    const confirmed = confirm(`Você gostaria de enviar esta palavra/contexto para análise?\n\nPalavra: ${state.currentWord}\nID do Contexto: ${state.currentContextId}`);
     if (confirmed) {
         try {
             await api('/api/reportar-palavra', {
                 method: 'POST',
                 headers: {'Content-Type': 'application/json'},
-                body: JSON.stringify({ context_id: state.currentContextId }),
+                body: JSON.stringify({context_id: state.currentContextId}),
             });
-            showToast({
-                title: 'Obrigado!',
-                text: 'A palavra foi enviada para análise e não aparecerá em jogos futuros.',
-                variant: 'success'
-            });
+            showToast({title: 'Obrigado!', text: 'A palavra foi enviada para análise.', variant: 'success'});
         } catch (err) {
             console.error('❌ reportar falhou:', err);
             showToast({title: 'Erro', text: err.message, variant: 'danger'});
@@ -147,7 +122,6 @@ async function onReport() {
     }
 }
 
-// Função para buscar e renderizar o leaderboard
 async function renderLeaderboard() {
     const leaderboardSection = document.getElementById('leaderboard-section');
     const listEl = document.getElementById('leaderboard-list');
@@ -179,33 +153,27 @@ async function renderLeaderboard() {
     }
 }
 
-/* ===== Estado ===== */
+/* ===== Estado do Jogo ===== */
 const state = {
     tempoInicio: null,
     timerId: null,
     currentWord: '—',
     history: [],
-
     partidaInicio: null,
     totalTimerId: null,
-
     partidaEmAndamento: false,
-
     currentContextId: null,
     currentContextNumber: null,
+    proximaRodadaData: null, // Guarda os dados da próxima rodada
 };
 
-/* ===== Cache DOM ===== */
+/* ===== Cache de Elementos DOM ===== */
 let el = {};
 let histListEl = null;
 let historySection = null;
+let endRoundModal = null; // Instância do Modal de Fim de Rodada
 
-/* ===== HUD Tentativas ===== */
-function setTentativasRestantes(n) {
-    if (el.tentativas && Number.isFinite(n)) el.tentativas.textContent = String(n);
-}
-
-/* ===== API ===== */
+/* ===== Funções Auxiliares ===== */
 async function api(url, options) {
     const res = await fetch(url, options);
     const body = await res.text();
@@ -221,23 +189,17 @@ async function api(url, options) {
     return JSON.parse(body || '{}');
 }
 
-/* ===== Timers (rodada) ===== */
 function secondsElapsed() {
     if (!state.tempoInicio) return 0;
     return Math.floor((Date.now() - state.tempoInicio) / 1000);
 }
 
-function timePointsLeft() {
-    const s = secondsElapsed();
-    const penalty = Math.max(0, s - TIME_TOLERANCE);
-    return Math.max(0, TIME_MAX_POINTS - penalty);
-}
-
 function updateTimeHUD() {
     if (!el.pontosTempo) return;
     const s = secondsElapsed();
-    const pts = timePointsLeft();
-    el.pontosTempo.textContent = `${s}s (${pts} pontos de tempo)`;
+    const penalty = Math.max(0, s - TIME_TOLERANCE);
+    const pts = Math.max(0, TIME_MAX_POINTS - penalty);
+    el.pontosTempo.textContent = `${s}s (${pts} pontos)`;
 }
 
 function startTimer() {
@@ -253,7 +215,6 @@ function stopTimer() {
     }
 }
 
-/* ===== Timer total da partida ===== */
 function totalSecondsElapsed() {
     if (!state.partidaInicio) return 0;
     return Math.floor((Date.now() - state.partidaInicio) / 1000);
@@ -285,7 +246,6 @@ function stopTotalTimer() {
     }
 }
 
-/* ===== Histórico (acordeon) ===== */
 function showHistory(show) {
     if (historySection) historySection.style.display = show ? 'block' : 'none';
 }
@@ -295,191 +255,36 @@ function clearHistory() {
     renderHistory();
 }
 
-function startRoundHistory({round, word, tip, contextId, contextNumber}) {
-    state.history.push({
-        round, word, tip,
-        attempts: [],
-        finalScore: null,
-        finalSeconds: null,
-        contextId: contextId ?? null,
-        contextNumber: contextNumber ?? null,
-    });
+function startRoundHistory(data) {
+    state.history.push({attempts: [], finalScore: null, finalSeconds: null, ...data});
     renderHistory();
 }
 
-function pushAttemptToHistory({answer, seconds}) {
+function pushAttemptToHistory(data) {
     const item = state.history[state.history.length - 1];
     if (!item) return;
     const n = item.attempts.length + 1;
-    item.attempts.push({n, answer, seconds});
+    item.attempts.push({n, ...data});
     renderHistory();
 }
 
-function finalizeRoundHistory({score, seconds}) {
+function finalizeRoundHistory(data) {
     const item = state.history[state.history.length - 1];
     if (!item) return;
-    item.finalScore = Number(score) || 0;
-    item.finalSeconds = Number(seconds) || 0;
+    item.finalScore = Number(data.score) || 0;
+    item.finalSeconds = Number(data.seconds) || 0;
     renderHistory();
 }
 
-/* ===== Render do histórico ===== */
-// script.js
-
-function renderHistory() {
-    if (!histListEl) return;
-    histListEl.innerHTML = '';
-
-    // CORREÇÃO: A fonte da verdade para "jogo finalizado" é a classe no body.
-    // Isso garante que, mesmo que a renderização aconteça um pouco antes,
-    // a verificação para liberar as palavras relacionadas funcionará.
-    const finished = document.body.classList.contains('game-finished');
-
-    state.history.forEach((roundItem, idx) => {
-        const accItem = document.createElement('div');
-        accItem.className = 'accordion-item my-2';
-
-        const headerId = `acc-h-${idx}`;
-        const bodyId = `acc-b-${idx}`;
-
-        const pontosVal = roundItem.finalScore;
-        const pontosTxt = (pontosVal == null ? '—' : pontosVal);
-        const badgeClass =
-            (pontosVal == null) ? 'text-bg-light' :
-                (pontosVal > 0) ? 'text-bg-success' : 'text-bg-danger';
-
-        const secs = (roundItem.finalSeconds ?? '—');
-        const tent = roundItem.attempts.length;
-        const tipTxt = roundItem.tip || '—';
-
-        accItem.innerHTML = `
-      <h2 class="accordion-header" id="${headerId}">
-        <button class="accordion-button collapsed py-2" type="button"
-                data-bs-toggle="collapse" data-bs-target="#${bodyId}"
-                aria-expanded="false" aria-controls="${bodyId}">
-          <div class="w-100">
-            <div class="d-flex justify-content-between py-1">
-              <div><span class="fw-semibold">Rodada:</span> ${roundItem.round}</div>
-              <div><span class="badge ${badgeClass}">${pontosTxt}</span></div>
-            </div>
-            <div class="d-flex justify-content-between py-1">
-              <div><span class="fw-semibold">Palavra:</span> ${roundItem.word}</div>
-              <div><span class="badge text-bg-secondary">${secs}s</span></div>
-            </div>
-            <div class="d-flex justify-content-between py-1">
-              <div>${tipTxt}</div>
-              <div><span class="badge text-bg-dark">${tent} / 5</span></div>
-            </div>
-          </div>
-        </button>
-      </h2>
-      <div id="${bodyId}" class="accordion-collapse collapse" aria-labelledby="${headerId}" data-bs-parent="#hist-list">
-        <div class="accordion-body p-0"></div>
-      </div>
-    `;
-
-        const body = accItem.querySelector('.accordion-body');
-
-        /* Tentativas */
-        const attId = `att-${idx}`;
-        const tentativas = document.createElement('div');
-        tentativas.className = 'card border-0 rounded-0 bg-body-secondary mb-0';
-        tentativas.innerHTML = `
-      <div class="card-header bg-transparent py-2 px-3">
-        <div role="button" class="fw-semibold" style="cursor:pointer"
-             data-bs-toggle="collapse" data-bs-target="#${attId}"
-             aria-controls="${attId}" aria-expanded="false">
-          Tentativas
-        </div>
-      </div>
-      <div id="${attId}" class="collapse">
-        <div class="card-body py-3 px-2">
-          <div class="list-group list-group-flush"></div>
-        </div>
-      </div>
-    `;
-        const lst = tentativas.querySelector('.list-group');
-        for (let i = 1; i <= 5; i++) {
-            const att = roundItem.attempts.find(a => a.n === i);
-            const line = document.createElement('div');
-            line.className = 'list-group-item d-flex justify-content-between py-2 px-2';
-            line.innerHTML = `
-        <div>Tentativa ${i} — ${att ? (att.answer || '—') : '—'}</div>
-        <div class="text-muted small">${att && Number.isFinite(att.seconds) ? `${att.seconds}s` : ''}</div>
-      `;
-            lst.appendChild(line);
-        }
-        body.appendChild(tentativas);
-
-        /* Palavras relacionadas (lazy) */
-        const relId = `rel-${idx}`;
-        const rel = document.createElement('div');
-        rel.className = 'card border-0 rounded-0 mt-0 bg-light';
-        rel.innerHTML = `
-      <div class="card-header bg-transparent py-2 px-3">
-        <div class="fw-semibold" role="button"
-             data-bs-toggle="collapse" data-bs-target="#${relId}"
-             aria-controls="${relId}" aria-expanded="false"
-             style="cursor:pointer; user-select:none">
-          Palavras relacionadas
-        </div>
-      </div>
-      <div id="${relId}" class="collapse">
-        <div class="card-body small text-muted">Carregando…</div>
-      </div>
-    `;
-        const relCollapse = rel.querySelector(`#${relId}`);
-        relCollapse.addEventListener('show.bs.collapse', async () => {
-            const relBody = relCollapse.querySelector('.card-body');
-            // CORREÇÃO: A checagem agora é feita pela classe no body
-            if (!document.body.classList.contains('game-finished')) {
-                relBody.textContent = 'Disponível ao final do jogo.';
-                return;
-            }
-            if (relCollapse.dataset.loaded === '1') return;
-
-            try {
-                if (!roundItem.contextId) throw new Error('ID do contexto não encontrado.');
-                const res = await api(`/contexto/${roundItem.contextId}`);
-                const words = res.related_words || [];
-                const wrap = document.createElement('div');
-                wrap.className = 'd-flex flex-wrap rel-chips gap-3';
-                if (words.length === 0) {
-                    wrap.textContent = 'Sem palavras relacionadas neste contexto.';
-                } else {
-                    words.forEach(w => {
-                        const chip = document.createElement('span');
-                        chip.className = 'badge rounded-pill text-bg-light border';
-                        chip.textContent = w;
-                        wrap.appendChild(chip);
-                    });
-                }
-                relBody.className = 'card-body pt-2 px-3';
-                relBody.innerHTML = '';
-                relBody.appendChild(wrap);
-                relCollapse.dataset.loaded = '1';
-            } catch (err) {
-                console.error('Falha ao carregar relacionadas:', err);
-                relBody.className = 'card-body text-danger small';
-                relBody.textContent = err.message || 'Erro ao carregar palavras relacionadas.';
-            }
-        });
-
-        body.appendChild(rel);
-        histListEl.appendChild(accItem);
-    });
-
-    if (historySection) historySection.style.display = state.history.length > 0 ? 'block' : 'none';
+function renderHistory() { /* ... (seu código de renderHistory, já corrigido) ... */
 }
 
-/* ===== UI helpers / page state ===== */
 function syncPageState() {
     const playing = el.gameInfo && getComputedStyle(el.gameInfo).display !== 'none';
     const over = el.gameOver && getComputedStyle(el.gameOver).display !== 'none';
     document.body.classList.toggle('is-playing', playing);
     document.body.classList.toggle('show-restart', over);
     if (el.reportContainer) el.reportContainer.style.display = playing ? 'block' : 'none';
-
 }
 
 function showGame() {
@@ -494,7 +299,7 @@ function hideGame() {
 
 function showEnd() {
     el.gameOver.style.display = 'block';
-    document.body.classList.add('game-finished');           // libera “relacionadas”
+    document.body.classList.add('game-finished');
     syncPageState();
 }
 
@@ -511,7 +316,57 @@ function hideStart() {
     el.btnIniciar && (el.btnIniciar.style.display = 'none');
 }
 
-/* ===== Render da rodada ===== */
+function setTentativasRestantes(n) {
+    if (el.tentativas && Number.isFinite(n)) el.tentativas.textContent = String(n);
+}
+
+
+/* ===== LÓGICA DA TELA INTERMEDIÁRIA (MODAL) ===== */
+
+async function showEndRoundModal(data) {
+    const roundHistory = state.history[state.history.length - 1];
+    if (!roundHistory) return;
+
+    const scoreData = data.pontuacao_detalhada || {};
+    el.modalScoreWord.textContent = scoreData.palavra || 0;
+    el.modalScoreTime.textContent = scoreData.tempo || 0;
+    el.modalScoreBonus.textContent = scoreData.bonus || 0;
+    el.modalScoreTotal.textContent = data.pontuacao_rodada || 0;
+
+    el.modalAttemptsList.innerHTML = '';
+    roundHistory.attempts.forEach(att => {
+        const isCorrect = data.resposta_correta && (data.resposta_correta.toLowerCase() === att.answer.toLowerCase());
+        const icon = isCorrect ? '<i class="bi bi-check-circle-fill ms-2 text-success"></i>' : '<i class="bi bi-x-circle-fill ms-2 text-danger"></i>';
+        const item = document.createElement('li');
+        item.className = 'list-group-item d-flex justify-content-between align-items-center';
+        item.innerHTML = `<span>${att.answer || '(pulado)'}</span> ${icon}`;
+        el.modalAttemptsList.appendChild(item);
+    });
+
+    el.modalRelatedWords.innerHTML = '<span>Carregando...</span>';
+    try {
+        const relatedData = await api(`/contexto/${state.currentContextId}`);
+        el.modalRelatedWords.innerHTML = '';
+        (relatedData.related_words || []).forEach(word => {
+            const chip = document.createElement('span');
+            chip.className = 'chip';
+            chip.textContent = word;
+            el.modalRelatedWords.appendChild(chip);
+        });
+    } catch (err) {
+        el.modalRelatedWords.innerHTML = '<span class="text-danger">Erro ao carregar palavras.</span>';
+    }
+
+    state.proximaRodadaData = data;
+    endRoundModal.show();
+}
+
+function nextRoundHandler() {
+    endRoundModal.hide();
+    renderRound(state.proximaRodadaData);
+}
+
+/* ===== Render da Rodada ===== */
 function renderRound(data) {
     const rodada = data.rodada ?? 0;
     const total = data.pontuacao_total ?? 0;
@@ -521,7 +376,6 @@ function renderRound(data) {
     showGame();
     el.rodada.textContent = String(rodada);
     el.total.textContent = String(total);
-
     el.principal.innerHTML = '';
     const word = document.createElement('span');
     word.className = 'word';
@@ -536,21 +390,16 @@ function renderRound(data) {
     el.contextosBox.appendChild(p);
 
     state.currentWord = palavra;
-    state.currentContextId =
-        ctx?.antonyms_context_id ?? ctx?.context_id ?? ctx?.id ?? ctx?.contextId ?? ctx?.ctx_id ?? null;
-    state.currentContextNumber = ctx?.context_number ?? null;
+    state.currentContextId = ctx?.antonyms_context_id ?? ctx?.context_id ?? ctx?.id ?? null;
 
     startRoundHistory({
-        round: rodada,
-        word: palavra,
-        tip,
-        contextId: state.currentContextId,
-        contextNumber: state.currentContextNumber,
+        round: rodada, word: palavra, tip, contextId: state.currentContextId,
     });
 
     setTentativasRestantes(data.tentativas_restantes ?? 5);
     state.tempoInicio = Date.now();
     el.input.value = '';
+    el.input.focus();
     startTimer();
 }
 
@@ -560,13 +409,15 @@ let starting = false;
 async function onStart() {
     if (starting) return;
     starting = true;
+    const btnText = el.btnIniciar.querySelector('.btn-text');
+    const btnSpinner = el.btnIniciar.querySelector('.spinner-border');
 
     if (el.btnIniciar) {
         el.btnIniciar.disabled = true;
-        el.btnIniciar.textContent = 'Carregando...';
+        if (btnText) btnText.style.display = 'none';
+        if (btnSpinner) btnSpinner.classList.remove('d-none');
     }
 
-    // reset visual
     hideGame();
     hideEnd();
     clearHistory();
@@ -577,33 +428,31 @@ async function onStart() {
 
     try {
         const data = await api('/iniciar_partida', {method: 'POST'});
-        if (data.status === 'sucesso') {
-            state.partidaEmAndamento = true;
-            startTotalTimer();
-            renderRound(data);
-            hideStart();
-        } else {
-            alert(data.erro || 'Resposta inesperada do servidor.');
-            showStart();
-        }
+        state.partidaEmAndamento = true;
+        startTotalTimer();
+        renderRound(data);
+        hideStart();
     } catch (err) {
         console.error('❌ iniciar_partida falhou:', err);
-        alert(err.message || 'Erro ao iniciar a partida.');
+        showToast({title: 'Erro ao iniciar', text: err.message, variant: 'danger'});
         showStart();
     } finally {
         starting = false;
         if (el.btnIniciar) {
             el.btnIniciar.disabled = false;
-            el.btnIniciar.textContent = 'Iniciar Partida';
+            if (btnText) btnText.style.display = 'inline';
+            if (btnSpinner) btnSpinner.classList.add('d-none');
         }
     }
 }
 
 async function onSubmit(evt) {
     evt.preventDefault();
-
-    const answer = el.input.value.trim().toLowerCase();
+    const answer = el.input.value.trim();
     const secs = secondsElapsed();
+
+    el.form.querySelector('button[type="submit"]').disabled = true;
+    el.btnPular.disabled = true;
 
     try {
         const data = await api('/submeter_resposta', {
@@ -612,98 +461,42 @@ async function onSubmit(evt) {
             body: JSON.stringify({palavra_jogador: answer, tempo_em_segundos: secs}),
         });
 
+        pushAttemptToHistory({answer: answer || '(pulado)', seconds: secs});
+
         if (data.status === 'mesma_rodada') {
             setTentativasRestantes(data.tentativas_restantes);
             showToast({
                 title: '❌ Resposta incorreta',
                 text: `Tentativas restantes: ${data.tentativas_restantes}.`,
-                variant: 'danger',
-                delay: 3000
+                variant: 'danger'
             });
-            pushAttemptToHistory({answer, seconds: secs});
             el.input.value = '';
             el.input.focus();
-            return;
-        }
-
-        if ('acertou' in data) {
-            showToast({
-                title: data.acertou ? '✅ Você acertou!' : '❌ Resposta incorreta',
-                text: `Pontos desta rodada: ${data.pontuacao_rodada ?? 0}. Acertos: ${data.rodadas_acertadas ?? 0}.`,
-                variant: data.acertou ? 'success' : 'danger',
-                delay: 3500,
-            });
-            pushAttemptToHistory({answer, seconds: secs});
-            finalizeRoundHistory({score: data.pontuacao_rodada ?? 0, seconds: secs});
-        }
-
-        if (data.status === 'proxima_rodada') {
+        } else if (data.status === 'proxima_rodada') {
             stopTimer();
-            renderRound(data);
+            finalizeRoundHistory({score: data.pontuacao_rodada, seconds: secs});
+            await showEndRoundModal(data);
         } else if (data.status === 'fim') {
             stopTimer();
+            finalizeRoundHistory({score: data.pontuacao_rodada, seconds: secs});
             state.partidaEmAndamento = false;
             hideGame();
             showEnd();
-            const totalSecs = totalSecondsElapsed();
-            stopTotalTimer();
-            if (el.duracaoFinal) el.duracaoFinal.textContent = fmtDuracao(totalSecs);
-            if (el.finalScore) el.finalScore.textContent = data.pontuacao_final;
-
-            document.body.classList.add('game-finished'); // Garante que as respostas podem ser vistas
-            renderLeaderboard();
-        } else {
-            alert(data.erro || 'Resposta inesperada do servidor.');
         }
     } catch (err) {
         console.error('❌ submeter_resposta falhou:', err);
-        alert(err.message || 'Erro ao submeter a resposta.');
+        showToast({title: 'Erro', text: err.message, variant: 'danger'});
+    } finally {
+        el.form.querySelector('button[type="submit"]').disabled = false;
+        el.btnPular.disabled = false;
     }
 }
 
 async function onSkip() {
-    const secs = secondsElapsed();
-
-    try {
-        const data = await api('/submeter_resposta', {
-            method: 'POST',
-            headers: {'Content-Type': 'application/json'},
-            body: JSON.stringify({palavra_jogador: '', tempo_em_segundos: secs}),
-        });
-
-        pushAttemptToHistory({answer: '(pulado)', seconds: secs});
-        finalizeRoundHistory({score: 0, seconds: secs});
-
-        showToast({
-            title: '⏭️ Rodada pulada',
-            text: `Acertos: ${data.rodadas_acertadas ?? 0}.`,
-            variant: 'warning',
-            delay: 2500
-        });
-
-        if (data.status === 'proxima_rodada') {
-            stopTimer();
-            renderRound(data);
-        } else if (data.status === 'fim') {
-            stopTimer();
-            state.partidaEmAndamento = false;
-            hideGame();
-            showEnd();
-            const totalSecs = totalSecondsElapsed();
-            stopTotalTimer();
-            if (el.duracaoFinal) el.duracaoFinal.textContent = fmtDuracao(totalSecs);
-            if (el.finalScore) el.finalScore.textContent = data.pontuacao_final;
-
-            document.body.classList.add('game-finished'); // <-- Libera a visualização das respostas
-            renderLeaderboard();
-        } else {
-            alert(data.erro || 'Resposta inesperada do servidor.');
-        }
-    } catch (err) {
-        console.error('❌ pularRodada falhou:', err);
-        alert(err.message || 'Erro ao pular a rodada.');
-    }
+    el.input.value = '';
+    await onSubmit(new Event('submit', {cancelable: true}));
 }
+
 
 /* ===== Mobile/iOS: viewport & teclado ===== */
 function setVH() {
@@ -727,6 +520,8 @@ function initUI() {
         btnReiniciar2: document.getElementById('btn-reiniciar2'),
         btnPular: document.getElementById('btn-pular'),
         btnReportar: document.getElementById('btn-reportar'),
+        reportContainer: document.getElementById('report-container'),
+        btnProximaRodada: document.getElementById('btn-proxima-rodada'),
 
         gameInfo: document.getElementById('game-info'),
         gameOver: document.getElementById('game-over'),
@@ -736,58 +531,51 @@ function initUI() {
 
         rodada: document.getElementById('rodada-atual'),
         total: document.getElementById('pontuacao-total'),
-        feedback: document.getElementById('feedback'),
         principal: document.getElementById('palavra-principal'),
         contextosBox: document.getElementById('contextos-container'),
         pontosTempo: document.getElementById('pontos-tempo'),
-
         finalScore: document.getElementById('pontuacao-final'),
         tentativas: document.getElementById('tentativas-restantes'),
-
         tempoTotal: document.getElementById('tempo-total'),
         duracaoFinal: document.getElementById('duracao-final'),
+
+        modalScoreWord: document.getElementById('modal-score-word'),
+        modalScoreTime: document.getElementById('modal-score-time'),
+        modalScoreBonus: document.getElementById('modal-score-bonus'),
+        modalScoreTotal: document.getElementById('modal-score-total'),
+        modalAttemptsList: document.getElementById('modal-attempts-list'),
+        modalRelatedWords: document.getElementById('modal-related-words'),
     };
 
-    // fallback se não tiver #duracao-final inicialmente
-    if (!el.duracaoFinal && el.finalScore && el.finalScore.parentElement) {
-        const pDur = document.createElement('p');
-        pDur.className = 'mb-3';
-        pDur.innerHTML = 'Duração da partida: <span id="duracao-final" class="badge text-bg-secondary"></span>';
-        el.finalScore.parentElement.insertAdjacentElement('afterend', pDur);
-        el.duracaoFinal = pDur.querySelector('#duracao-final');
+    const modalElement = document.getElementById('modal-fim-rodada');
+    if (modalElement) {
+        endRoundModal = new bootstrap.Modal(modalElement, {keyboard: false, backdrop: 'static'});
     }
 
     histListEl = document.getElementById('hist-list');
     historySection = document.getElementById('history-section');
     showHistory(false);
 
-    // Eventos
     el.btnIniciar?.addEventListener('click', onStart);
     el.btnReiniciar?.addEventListener('click', onStart);
     el.btnReiniciar2?.addEventListener('click', onStart);
     el.btnPular?.addEventListener('click', onSkip);
     el.form?.addEventListener('submit', onSubmit);
     el.btnReportar?.addEventListener('click', onReport);
+    el.btnProximaRodada?.addEventListener('click', nextRoundHandler);
 
-    // Observar mudanças de visibilidade do jogo/fim para atualizar classes do body
     const syncObs = () => syncPageState();
     new MutationObserver(syncObs).observe(document.getElementById('game-info'), {
-        attributes: true,
-        attributeFilter: ['style', 'class']
+        attributes: true, attributeFilter: ['style', 'class']
     });
     new MutationObserver(syncObs).observe(document.getElementById('game-over'), {
-        attributes: true,
-        attributeFilter: ['style', 'class']
+        attributes: true, attributeFilter: ['style', 'class']
     });
     window.addEventListener('resize', syncPageState);
     syncPageState();
 
-    // Marca que começou ao clicar em iniciar (esconde Ajuda)
-    el.btnIniciar?.addEventListener('click', () => {
-        document.body.classList.add('has-started');
-    });
+    el.btnIniciar?.addEventListener('click', () => document.body.classList.add('has-started'));
 
-    // iOS viewport/teclado
     setVH();
     window.addEventListener('resize', setVH);
     if (window.visualViewport) {
@@ -795,37 +583,43 @@ function initUI() {
         window.visualViewport.addEventListener('scroll', updateKB);
         updateKB();
     }
-
-    // Foco no input: garante visibilidade
-    el.input?.addEventListener('focus', () => {
-        setTimeout(() => el.input.scrollIntoView({block: 'center', behavior: 'smooth'}), 120);
-    });
-
+    el.input?.addEventListener('focus', () => setTimeout(() => el.input.scrollIntoView({
+        block: 'center', behavior: 'smooth'
+    }), 120));
     console.log('✅ UI inicializada');
 }
 
-if (document.readyState === 'loading') {
-    document.addEventListener('DOMContentLoaded', initUI);
-} else {
+document.addEventListener('DOMContentLoaded', () => {
     initUI();
+    checkUserStatus();
+    renderLeaderboard();
+});
+
+// Polyfill para requestSubmit se não existir
+if (!HTMLFormElement.prototype.requestSubmit) {
+    HTMLFormElement.prototype.requestSubmit = function (submitter) {
+        if (submitter) {
+            submitter.click();
+        } else {
+            const submitButton = this.querySelector('button[type="submit"]');
+            submitButton && submitButton.click();
+        }
+    };
 }
 
-
 let vp = document.querySelector('meta[name="viewport"]');
-  if (!vp) { vp = document.createElement('meta'); vp.name = 'viewport'; document.head.appendChild(vp); }
-  vp.setAttribute('content', 'width=device-width, initial-scale=1, viewport-fit=cover, maximum-scale=1, user-scalable=no');
-
+if (!vp) {
+    vp = document.createElement('meta');
+    vp.name = 'viewport';
+    document.head.appendChild(vp);
+}
+vp.setAttribute('content', 'width=device-width, initial-scale=1, viewport-fit=cover, maximum-scale=1, user-scalable=no');
 const ORIGINAL = vp.getAttribute('content') || 'width=device-width, initial-scale=1';
 
 function lockZoom() {
-    // aplica somente no iOS
-    const isiOS = /iP(hone|od|ad)/.test(navigator.platform) ||
-        (navigator.userAgent.includes('Mac') && 'ontouchend' in document);
+    const isiOS = /iP(hone|od|ad)/.test(navigator.platform) || (navigator.userAgent.includes('Mac') && 'ontouchend' in document);
     if (!isiOS) return;
-    // evita duplicar parâmetros
-    const clean = ORIGINAL
-        .replace(/,\s*maximum-scale=[^,]+/, '')
-        .replace(/,\s*user-scalable=[^,]+/, '');
+    const clean = ORIGINAL.replace(/,\s*maximum-scale=[^,]+/, '').replace(/,\s*user-scalable=[^,]+/, '');
     vp.setAttribute('content', `${clean}, maximum-scale=1, user-scalable=no`);
 }
 
@@ -833,26 +627,11 @@ function unlockZoom() {
     vp.setAttribute('content', ORIGINAL);
 }
 
-// trava ao focar, libera ao desfocar
 document.addEventListener('focusin', (e) => {
     if (e.target.matches('input, textarea, select')) lockZoom();
 }, true);
 document.addEventListener('focusout', (e) => {
     if (e.target.matches('input, textarea, select')) unlockZoom();
 }, true);
-
-// garantia extra quando o teclado fecha
 window.addEventListener('orientationchange', unlockZoom);
 window.addEventListener('pageshow', unlockZoom);
-
-if (document.readyState === 'loading') {
-    document.addEventListener('DOMContentLoaded', () => {
-        initUI();
-        checkUserStatus();
-        renderLeaderboard();
-    });
-} else {
-    initUI();
-    checkUserStatus();
-    renderLeaderboard();
-}

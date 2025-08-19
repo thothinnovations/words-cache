@@ -140,6 +140,7 @@
                         <div class="fw-bold mb-1">Dicas para pontuar alto</div>
                         <ul class="mb-0">
                             <li>Responda rápido para ganhar o bônus de tempo.</li>
+                            <li>Preste antenção à acentuação.</li>
                             <li>Quanto maior o grau de oposição semântica, maior a sua pontuação.</li>
                             <li>Use o botão <em>Pular</em> se travar — às vezes vale mais avançar.</li>
                             <li>Você possui 5 tentativas para adivinhar, porém cada tentativa vale 100 pontos a menos.
@@ -149,14 +150,7 @@
                 </div>
             </div>
         </section>
-        <section id="report-container" class="card glow-card">
-            <div class="card-body text-center">
-                <p class="mb-2 small">Encontrou um problema ou uma palavra inadequada?</p>
-                <button id="btn-reportar" type="button" class="btn btn-sm btn-outline-danger">
-                    <i class="bi bi-flag-fill me-1"></i> Reportar Rodada Atual para Análise
-                </button>
-            </div>
-        </section>
+
     </section>
     <section id="leaderboard-section" class="card glow-card mb-4" style="display:none;">
         <div class="card-body">
@@ -165,6 +159,65 @@
             </div>
         </div>
     </section>
+
+    <div class="modal fade" id="modal-fim-rodada" tabindex="-1" aria-hidden="true">
+        <div class="modal-dialog modal-dialog-centered">
+            <div class="modal-content glow-card">
+                <div class="modal-header border-0">
+                    <h1 class="modal-title h5" id="modal-fim-rodada-label">Fim da Rodada</h1>
+                    <button type="button" class="btn-close" data-bs-dismiss="modal" aria-label="Fechar"></button>
+                </div>
+                <div class="modal-body">
+                    <div class="score-breakdown mb-4">
+                        <h2 class="h6 mb-2">Pontuação da Rodada</h2>
+                        <div class="d-flex justify-content-between">
+                            <span>Palavra</span>
+                            <span class="fw-bold" id="modal-score-word">0</span>
+                        </div>
+                        <div class="d-flex justify-content-between">
+                            <span>Tempo</span>
+                            <span class="fw-bold" id="modal-score-time">0</span>
+                        </div>
+                        <div class="d-flex justify-content-between">
+                            <span>Bônus de Tentativa</span>
+                            <span class="fw-bold" id="modal-score-bonus">0</span>
+                        </div>
+                        <hr>
+                        <div class="d-flex justify-content-between fs-5">
+                            <span class="fw-bold">Total</span>
+                            <span class="fw-bold text-success" id="modal-score-total">0</span>
+                        </div>
+                    </div>
+
+                    <div class="mb-4">
+                        <h2 class="h6 mb-2">Suas Tentativas</h2>
+                        <ul class="list-group" id="modal-attempts-list">
+                        </ul>
+                    </div>
+
+                    <div>
+                        <h2 class="h6 mb-2">Antônimos Possíveis</h2>
+                        <div class="d-flex flex-wrap gap-2" id="modal-related-words">
+                        </div>
+                    </div>
+
+
+                        <div class="card-body text-center">
+                            <p class="mb-2 small">Encontrou um problema ou uma palavra inadequada?</p>
+                            <button id="btn-reportar" type="button" class="btn btn-sm btn-outline-danger">
+                                <i class="bi bi-flag-fill me-1"></i> Reportar para Análise
+                            </button>
+                        </div>
+
+                </div>
+                <div class="modal-footer border-0">
+                    <button id="btn-proxima-rodada" type="button" class="btn btn-aurora btn-lg w-100">
+                        <span class="shine"></span>Próxima Rodada
+                    </button>
+                </div>
+            </div>
+        </div>
+    </div>
 
 </main>
 <!-- TOASTS -->

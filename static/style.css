@@ -261,3 +261,56 @@ input, select, textarea{ font-size:16px; } /* evita zoom do iOS */
   color: white; /* Garante que o ícone permaneça branco no hover */
 }
 
+.modal-backdrop.show {
+  backdrop-filter: blur(4px);
+  background-color: rgba(31, 46, 74, 0.6);
+}
+
+.modal-content.glow-card {
+  border-radius: 20px;
+}
+
+.modal-title {
+  font-weight: 900;
+  color: var(--indigo-strong);
+}
+
+#leaderboard-section .list-group-item {
+  background-color: rgba(255, 255, 255, 0.4);
+  border-color: rgba(255, 255, 255, 0.5);
+}
+
+/* --- Estilos para o Modal de Fim de Rodada --- */
+
+
+.modal-content.glow-card {
+  border-radius: 20px;
+}
+
+.modal-title {
+  font-weight: 900;
+  color: var(--indigo-strong);
+}
+
+.modal-body .h6 {
+  font-weight: 700;
+  color: var(--indigo);
+  opacity: 0.8;
+  text-transform: uppercase;
+  font-size: 0.8rem;
+  letter-spacing: 0.5px;
+}
+
+.modal-body .list-group-item {
+  background-color: transparent;
+  border-color: rgba(31, 46, 74, 0.1);
+}
+
+/* Estilo para tentativas corretas/incorretas */
+.list-group-item .bi-check-circle-fill {
+  color: var(--bs-success);
+}
+
+.list-group-item .bi-x-circle-fill {
+  color: var(--bs-danger);
+}

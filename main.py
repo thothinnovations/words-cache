@@ -2,7 +2,6 @@ import asyncio
 import logging
 import random
 import re
-import time
 from typing import List, Optional
 
 from cache.client import AntonymsContextDb
@@ -11,6 +10,7 @@ from cache.configuration import create_antonyms_context_index
 logging.basicConfig(level=logging.INFO, format='%(asctime)s - %(levelname)s - %(message)s')
 
 INDEX_NAME = "idx:antonyms_context"  # <-- garanta que é o mesmo índice criado em create_antonyms_context_index()
+
 
 
 async def start_db():
