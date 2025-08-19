@@ -116,6 +116,37 @@ async function checkUserStatus() {
     }
 }
 
+async function onReport() {
+    if (!state.partidaEmAndamento || !state.currentContextId) {
+        showToast({title: 'Ação inválida', text: 'Não há uma rodada ativa para reportar.', variant: 'warning'});
+        return;
+    }
+
+    const confirmed = confirm(
+        'Você gostaria de enviar esta palavra/contexto para análise?\n\n' +
+        `Palavra: ${state.currentWord}\n` +
+        `ID do Contexto: ${state.currentContextId}`
+    );
+
+    if (confirmed) {
+        try {
+            await api('/api/reportar-palavra', {
+                method: 'POST',
+                headers: {'Content-Type': 'application/json'},
+                body: JSON.stringify({ context_id: state.currentContextId }),
+            });
+            showToast({
+                title: 'Obrigado!',
+                text: 'A palavra foi enviada para análise e não aparecerá em jogos futuros.',
+                variant: 'success'
+            });
+        } catch (err) {
+            console.error('❌ reportar falhou:', err);
+            showToast({title: 'Erro', text: err.message, variant: 'danger'});
+        }
+    }
+}
+
 // Função para buscar e renderizar o leaderboard
 async function renderLeaderboard() {
     const leaderboardSection = document.getElementById('leaderboard-section');
@@ -306,7 +337,7 @@ function renderHistory() {
 
     state.history.forEach((roundItem, idx) => {
         const accItem = document.createElement('div');
-        accItem.className = 'accordion-item';
+        accItem.className = 'accordion-item my-2';
 
         const headerId = `acc-h-${idx}`;
         const bodyId = `acc-b-${idx}`;
@@ -446,7 +477,9 @@ function syncPageState() {
     const playing = el.gameInfo && getComputedStyle(el.gameInfo).display !== 'none';
     const over = el.gameOver && getComputedStyle(el.gameOver).display !== 'none';
     document.body.classList.toggle('is-playing', playing);
-    document.body.classList.toggle('show-restart', over);   // mostra botão só no fim
+    document.body.classList.toggle('show-restart', over);
+    if (el.reportContainer) el.reportContainer.style.display = playing ? 'block' : 'none';
+
 }
 
 function showGame() {
@@ -693,6 +726,7 @@ function initUI() {
         btnReiniciar: document.getElementById('btn-reiniciar'),
         btnReiniciar2: document.getElementById('btn-reiniciar2'),
         btnPular: document.getElementById('btn-pular'),
+        btnReportar: document.getElementById('btn-reportar'),
 
         gameInfo: document.getElementById('game-info'),
         gameOver: document.getElementById('game-over'),
@@ -733,6 +767,7 @@ function initUI() {
     el.btnReiniciar2?.addEventListener('click', onStart);
     el.btnPular?.addEventListener('click', onSkip);
     el.form?.addEventListener('submit', onSubmit);
+    el.btnReportar?.addEventListener('click', onReport);
 
     // Observar mudanças de visibilidade do jogo/fim para atualizar classes do body
     const syncObs = () => syncPageState();

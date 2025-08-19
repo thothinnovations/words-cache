@@ -4,6 +4,7 @@ import re
 import time
 from typing import Optional
 
+from pydantic import BaseModel
 from starlette.config import Config
 from starlette.requests import Request as StarletteRequest
 from starlette.middleware.sessions import SessionMiddleware
@@ -60,8 +61,13 @@ estado_do_jogo = {
 
 db: Optional[AntonymsContextDb] = None
 dicionario = []  # palavras disponíveis a partir do Redis
+reported_context_ids = set()
 
 
+class ReportPayload(BaseModel):
+    context_id: int
+
+REVIEW_KEY_REDIS = "game:review_list"
 def contexto_publico(ctx: dict | None) -> dict:
     """Retorna apenas o que pode ir para o cliente (nunca related_words)."""
     ctx = ctx or {}
@@ -88,9 +94,21 @@ def bonus_tentativa(tentativas_usadas_apos_esta: int) -> int:
 # =========================
 # Startup
 # =========================
+# app.py
+
+# ... (no topo, junto com as outras variáveis globais)
+palavras_reportadas = set()  # Novo: guarda as palavras cujos contextos foram reportados
+
+
+# ...
+
+# =========================
+# Startup
+# =========================
+
 @app.on_event("startup")
 async def startup_event():
-    global db, dicionario
+    global db, dicionario, reported_context_ids
     db = AntonymsContextDb()
     try:
         await create_antonyms_context_index(db, reset=False)
@@ -98,10 +116,29 @@ async def startup_event():
     except Exception as e:
         logging.error(f"Failed to set up Redis search index: {e}")
 
-    dicionario = await listar_palavras_disponiveis(db)
-    if not dicionario:
-        logging.error("Nenhuma palavra encontrada no Redis.")
+    # Carregar IDs reportados diretamente do Redis
+    try:
+        # SMEMBERS retorna todos os IDs do nosso SET de revisão
+        reported_ids_from_redis = await db.redis.smembers(REVIEW_KEY_REDIS)
+        reported_context_ids = {int(id_str) for id_str in reported_ids_from_redis}
+        logging.info(f"{len(reported_context_ids)} IDs de contexto carregados da lista de revisão do Redis.")
+    except Exception as e:
+        logging.error(f"Erro ao carregar a lista de revisão do Redis: {e}")
 
+    # A lógica para filtrar o dicionário continua a mesma
+    dicionario_completo = await listar_palavras_disponiveis(db)
+    palavras_reportadas = set()
+    for context_id in reported_context_ids:
+        ctx = await db.get_antonyms_context(context_id)
+        if ctx and ctx.get("main_word"):
+            palavras_reportadas.add(ctx["main_word"])
+
+    dicionario = [p for p in dicionario_completo if p not in palavras_reportadas]
+
+    if not dicionario_completo:
+        logging.error("Nenhuma palavra encontrada no Redis.")
+    else:
+        logging.info(f"{len(dicionario)} palavras disponíveis para o jogo após filtro.")
 
 # =========================
 # Rotas
@@ -117,7 +154,7 @@ async def iniciar_partida():
     Gera as rodadas a partir do Redis, inicia a partida e envia
     para o cliente apenas um contexto "seguro" (sem related_words).
     """
-    global estado_do_jogo, db, dicionario
+    global estado_do_jogo, db, dicionario, reported_context_ids
 
     if db is None:
         raise HTTPException(status_code=500, detail="DB não inicializado.")
@@ -126,29 +163,39 @@ async def iniciar_partida():
     rodadas_geradas = []
     num_rodadas = 12
 
-    while len(rodadas_geradas) < num_rodadas:
-        palavra_principal = await obter_palavra_com_contexto(db, dicionario, palavras_usadas)
-        if not palavra_principal:
-            raise HTTPException(status_code=500, detail="Não foi possível gerar palavras suficientes para a partida.")
+    # Usamos uma cópia embaralhada do dicionário para tentar palavras diferentes
+    candidatas = random.sample(dicionario, len(dicionario))
 
-        contextos = await db.list_antonyms_contexts(main_word=palavra_principal)
-        if not contextos:
+    while len(rodadas_geradas) < num_rodadas and candidatas:
+        palavra_principal = candidatas.pop()
+        if palavra_principal in palavras_usadas:
+            continue
+
+        todos_contextos = await db.list_antonyms_contexts(main_word=palavra_principal)
+        if not todos_contextos:
+            continue
+
+        # LÓGICA DE FILTRO: Remove os contextos cujos IDs foram reportados
+        contextos_validos = [
+            ctx for ctx in todos_contextos
+            if (ctx.get("antonyms_context_id") or ctx.get("id")) not in reported_context_ids
+        ]
+
+        # Só usa a palavra se sobrou pelo menos um contexto válido
+        if not contextos_validos:
             continue
 
         palavras_usadas.add(palavra_principal)
-        # evita repetir palavras relacionadas nas próximas rodadas (server-side)
-        for contexto in contextos:
-            for w in (contexto.get("related_words") or []):
-                if w:
-                    palavras_usadas.add(w.lower())
-
         rodadas_geradas.append({
             "palavra_principal": palavra_principal,
-            "contextos": contextos,
+            "contextos": contextos_validos,  # Usa apenas os contextos válidos
             "rodada_numero": len(rodadas_geradas) + 1,
         })
 
-    # Seleciona a 1ª rodada e já define o contexto completo atual
+    if len(rodadas_geradas) < num_rodadas:
+        raise HTTPException(status_code=500, detail="Não foi possível gerar palavras suficientes para a partida.")
+
+    # ... (o resto da função para iniciar o estado do jogo continua igual)
     rodada_atual_data = rodadas_geradas[0]
     contexto_escolhido = random.choice(rodada_atual_data["contextos"])
 
@@ -491,3 +538,22 @@ async def get_contexto_by_id(context_id: int):
     # Retorna apenas as palavras, mas poderia retornar o objeto todo se quisesse
     words = [w for w in contexto.get("related_words", []) if w]
     return {"status": "sucesso", "related_words": words}
+
+
+@app.post("/api/reportar-palavra")
+async def reportar_palavra(payload: ReportPayload):
+    context_id = payload.context_id
+    if not isinstance(context_id, int) or context_id <= 0:
+        raise HTTPException(status_code=400, detail="ID de contexto inválido.")
+
+    try:
+
+        await db.redis.sadd(REVIEW_KEY_REDIS, str(context_id))
+
+        reported_context_ids.add(context_id)
+
+        logging.info(f"Contexto ID {context_id} adicionado à lista de revisão no Redis.")
+        return {"status": "sucesso", "message": f"Contexto {context_id} reportado."}
+    except Exception as e:
+        logging.error(f"Falha ao salvar o reporte para o ID {context_id} no Redis: {e}")
+        raise HTTPException(status_code=500, detail="Não foi possível processar o reporte.")
