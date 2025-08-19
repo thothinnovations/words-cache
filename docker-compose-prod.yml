@@ -1,4 +1,17 @@
 services:
+  watchtower:
+    image: containrrr/watchtower:latest
+    restart: unless-stopped
+    command:
+      - "--cleanup"
+      - "--label-enable"
+      - "--interval"
+      - "30"
+      - "--rolling-restart"
+    volumes:
+      - /root/.docker/config.json:/config.json
+      - /var/run/docker.sock:/var/run/docker.sock
+
   traefik:
     image: traefik:latest
     container_name: traefik
@@ -37,13 +50,14 @@ services:
       - webnet
 
   app:
-    build: .
+    image: machwheel/antonyms_game:production
     container_name: app
     restart: unless-stopped
     command: ["uvicorn", "app:app", "--host", "0.0.0.0", "--port", "3000"]
     depends_on:
       - redis
     labels:
+      - "com.centurylinklabs.watchtower.enable=true"
       - "traefik.enable=true"
       - "traefik.docker.network=webnet"
 

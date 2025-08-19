@@ -123,3 +123,9 @@ docker compose exec redis redis-cli CONFIG GET dbfilename
 ```
 docker compose cp ./redis-backup.rdb redis:3333333/4444444.rdb
 ```
+
+
+# To publish to DockerHub (locally)
+```
+docker build -t machwheel/antonyms_game:production
+```
