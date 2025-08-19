@@ -125,12 +125,7 @@ docker compose cp ./redis-backup.rdb redis:3333333/4444444.rdb
 ```
 
 
-# To build to the image to DockerHub (locally)
+# To publish to DockerHub (locally)
 ```
-docker build -t machwheel/antonyms_game:production
-```
-
-# To publish the image to DockerHub (locally)
-```
-docker push machwheel/antonyms_game:production
+docker buildx build -t machwheel/antonyms_game:production . 
 ```
