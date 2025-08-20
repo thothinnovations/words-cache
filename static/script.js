@@ -20,22 +20,15 @@ function showToast({title = '', text = '', variant = 'primary', delay = 3500} = 
 
     if (isMobile) {
         Object.assign(container.style, {
-            position: 'fixed',
-            left: '50%',
-            transform: 'translateX(-50%)',
+            position: 'fixed', left: '50%', transform: 'translateX(-50%)',
             bottom: 'calc(env(safe-area-inset-bottom, 0px) + 12px)',
-            width: 'min(480px, calc(100% - 24px))',
-            display: 'grid',
-            gridTemplateAreas: '"stack"',
-            zIndex: 2000,
-            padding: 0,
-            pointerEvents: 'none',
+            width: 'min(480px, calc(100% - 24px))', display: 'grid',
+            gridTemplateAreas: '"stack"', zIndex: 2000, padding: 0, pointerEvents: 'none',
         });
         container.className = '';
     } else {
         container.className = 'toast-container position-fixed top-0 end-0 p-3';
-        container.style.zIndex = 2000;
-        container.style.pointerEvents = 'none';
+        Object.assign(container.style, {zIndex: 2000, pointerEvents: 'none'});
     }
 
     const node = document.createElement('div');
@@ -163,15 +156,14 @@ const state = {
     totalTimerId: null,
     partidaEmAndamento: false,
     currentContextId: null,
-    currentContextNumber: null,
-    proximaRodadaData: null, // Guarda os dados da próxima rodada
+    proximaRodadaData: null,
 };
 
 /* ===== Cache de Elementos DOM ===== */
 let el = {};
 let histListEl = null;
 let historySection = null;
-let endRoundModal = null; // Instância do Modal de Fim de Rodada
+let endRoundModal = null;
 
 /* ===== Funções Auxiliares ===== */
 async function api(url, options) {
@@ -190,8 +182,7 @@ async function api(url, options) {
 }
 
 function secondsElapsed() {
-    if (!state.tempoInicio) return 0;
-    return Math.floor((Date.now() - state.tempoInicio) / 1000);
+    return state.tempoInicio ? Math.floor((Date.now() - state.tempoInicio) / 1000) : 0;
 }
 
 function updateTimeHUD() {
@@ -216,8 +207,7 @@ function stopTimer() {
 }
 
 function totalSecondsElapsed() {
-    if (!state.partidaInicio) return 0;
-    return Math.floor((Date.now() - state.partidaInicio) / 1000);
+    return state.partidaInicio ? Math.floor((Date.now() - state.partidaInicio) / 1000) : 0;
 }
 
 function fmtDuracao(total) {
@@ -236,7 +226,7 @@ function startTotalTimer() {
     stopTotalTimer();
     state.partidaInicio = Date.now();
     updateTotalHUD();
-    if (el.tempoTotal) state.totalTimerId = setInterval(updateTotalHUD, 1000);
+    state.totalTimerId = setInterval(updateTotalHUD, 1000);
 }
 
 function stopTotalTimer() {
@@ -276,7 +266,7 @@ function finalizeRoundHistory(data) {
     renderHistory();
 }
 
-function renderHistory() { /* ... (seu código de renderHistory, já corrigido) ... */
+function renderHistory() { /* Implementação completa do renderHistory omitida para brevidade, use a sua versão já corrigida */
 }
 
 function syncPageState() {
@@ -301,6 +291,7 @@ function showEnd() {
     el.gameOver.style.display = 'block';
     document.body.classList.add('game-finished');
     syncPageState();
+    renderLeaderboard();
 }
 
 function hideEnd() {
@@ -309,20 +300,23 @@ function hideEnd() {
 }
 
 function showStart() {
-    el.btnIniciar && (el.btnIniciar.style.display = 'block');
+    if (el.btnIniciar) el.btnIniciar.style.display = 'block';
 }
 
 function hideStart() {
-    el.btnIniciar && (el.btnIniciar.style.display = 'none');
+    if (el.btnIniciar) el.btnIniciar.style.display = 'none';
 }
 
 function setTentativasRestantes(n) {
     if (el.tentativas && Number.isFinite(n)) el.tentativas.textContent = String(n);
 }
 
+function _norm_basic(s) {
+    if (!s) return "";
+    return s.normalize("NFD").replace(/[\u0300-\u036f]/g, "").toLowerCase().trim();
+}
 
 /* ===== LÓGICA DA TELA INTERMEDIÁRIA (MODAL) ===== */
-
 async function showEndRoundModal(data) {
     const roundHistory = state.history[state.history.length - 1];
     if (!roundHistory) return;
@@ -333,12 +327,14 @@ async function showEndRoundModal(data) {
     el.modalScoreBonus.textContent = scoreData.bonus || 0;
     el.modalScoreTotal.textContent = data.pontuacao_rodada || 0;
 
+    const userCorrectAnswer = data.acertou ? data.resposta_correta : null;
     el.modalAttemptsList.innerHTML = '';
     roundHistory.attempts.forEach(att => {
-        const isCorrect = data.resposta_correta && (data.resposta_correta.toLowerCase() === att.answer.toLowerCase());
-        const icon = isCorrect ? '<i class="bi bi-check-circle-fill ms-2 text-success"></i>' : '<i class="bi bi-x-circle-fill ms-2 text-danger"></i>';
+        const isCorrectAttempt = userCorrectAnswer && _norm_basic(att.answer) === _norm_basic(userCorrectAnswer);
+        const icon = isCorrectAttempt ? '<i class="bi bi-check-circle-fill ms-2"></i>' : '<i class="bi bi-x-circle-fill ms-2"></i>';
+        const itemClass = isCorrectAttempt ? 'is-correct' : 'is-incorrect';
         const item = document.createElement('li');
-        item.className = 'list-group-item d-flex justify-content-between align-items-center';
+        item.className = `list-group-item d-flex justify-content-between align-items-center ${itemClass}`;
         item.innerHTML = `<span>${att.answer || '(pulado)'}</span> ${icon}`;
         el.modalAttemptsList.appendChild(item);
     });
@@ -350,6 +346,9 @@ async function showEndRoundModal(data) {
         (relatedData.related_words || []).forEach(word => {
             const chip = document.createElement('span');
             chip.className = 'chip';
+            if (userCorrectAnswer && _norm_basic(word) === _norm_basic(userCorrectAnswer)) {
+                chip.classList.add('user-correct-answer');
+            }
             chip.textContent = word;
             el.modalRelatedWords.appendChild(chip);
         });
@@ -392,10 +391,7 @@ function renderRound(data) {
     state.currentWord = palavra;
     state.currentContextId = ctx?.antonyms_context_id ?? ctx?.context_id ?? ctx?.id ?? null;
 
-    startRoundHistory({
-        round: rodada, word: palavra, tip, contextId: state.currentContextId,
-    });
-
+    startRoundHistory({round: rodada, word: palavra, tip, contextId: state.currentContextId});
     setTentativasRestantes(data.tentativas_restantes ?? 5);
     state.tempoInicio = Date.now();
     el.input.value = '';
@@ -522,13 +518,10 @@ function initUI() {
         btnReportar: document.getElementById('btn-reportar'),
         reportContainer: document.getElementById('report-container'),
         btnProximaRodada: document.getElementById('btn-proxima-rodada'),
-
         gameInfo: document.getElementById('game-info'),
         gameOver: document.getElementById('game-over'),
-
         form: document.getElementById('form-resposta'),
         input: document.getElementById('input-resposta'),
-
         rodada: document.getElementById('rodada-atual'),
         total: document.getElementById('pontuacao-total'),
         principal: document.getElementById('palavra-principal'),
@@ -538,7 +531,6 @@ function initUI() {
         tentativas: document.getElementById('tentativas-restantes'),
         tempoTotal: document.getElementById('tempo-total'),
         duracaoFinal: document.getElementById('duracao-final'),
-
         modalScoreWord: document.getElementById('modal-score-word'),
         modalScoreTime: document.getElementById('modal-score-time'),
         modalScoreBonus: document.getElementById('modal-score-bonus'),
@@ -566,14 +558,15 @@ function initUI() {
 
     const syncObs = () => syncPageState();
     new MutationObserver(syncObs).observe(document.getElementById('game-info'), {
-        attributes: true, attributeFilter: ['style', 'class']
+        attributes: true,
+        attributeFilter: ['style', 'class']
     });
     new MutationObserver(syncObs).observe(document.getElementById('game-over'), {
-        attributes: true, attributeFilter: ['style', 'class']
+        attributes: true,
+        attributeFilter: ['style', 'class']
     });
     window.addEventListener('resize', syncPageState);
     syncPageState();
-
     el.btnIniciar?.addEventListener('click', () => document.body.classList.add('has-started'));
 
     setVH();
@@ -584,7 +577,8 @@ function initUI() {
         updateKB();
     }
     el.input?.addEventListener('focus', () => setTimeout(() => el.input.scrollIntoView({
-        block: 'center', behavior: 'smooth'
+        block: 'center',
+        behavior: 'smooth'
     }), 120));
     console.log('✅ UI inicializada');
 }
@@ -595,18 +589,17 @@ document.addEventListener('DOMContentLoaded', () => {
     renderLeaderboard();
 });
 
-// Polyfill para requestSubmit se não existir
+// Polyfill e helpers de zoom para iOS
 if (!HTMLFormElement.prototype.requestSubmit) {
     HTMLFormElement.prototype.requestSubmit = function (submitter) {
         if (submitter) {
             submitter.click();
         } else {
-            const submitButton = this.querySelector('button[type="submit"]');
-            submitButton && submitButton.click();
+            const btn = this.querySelector('button[type="submit"]');
+            btn && btn.click();
         }
     };
 }
-
 let vp = document.querySelector('meta[name="viewport"]');
 if (!vp) {
     vp = document.createElement('meta');
@@ -614,17 +607,17 @@ if (!vp) {
     document.head.appendChild(vp);
 }
 vp.setAttribute('content', 'width=device-width, initial-scale=1, viewport-fit=cover, maximum-scale=1, user-scalable=no');
-const ORIGINAL = vp.getAttribute('content') || 'width=device-width, initial-scale=1';
+const ORIGINAL_VP = vp.getAttribute('content') || 'width=device-width, initial-scale=1';
 
 function lockZoom() {
     const isiOS = /iP(hone|od|ad)/.test(navigator.platform) || (navigator.userAgent.includes('Mac') && 'ontouchend' in document);
     if (!isiOS) return;
-    const clean = ORIGINAL.replace(/,\s*maximum-scale=[^,]+/, '').replace(/,\s*user-scalable=[^,]+/, '');
+    const clean = ORIGINAL_VP.replace(/,\s*maximum-scale=[^,]+/, '').replace(/,\s*user-scalable=[^,]+/, '');
     vp.setAttribute('content', `${clean}, maximum-scale=1, user-scalable=no`);
 }
 
 function unlockZoom() {
-    vp.setAttribute('content', ORIGINAL);
+    vp.setAttribute('content', ORIGINAL_VP);
 }
 
 document.addEventListener('focusin', (e) => {

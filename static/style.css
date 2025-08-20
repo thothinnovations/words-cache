@@ -280,6 +280,13 @@ input, select, textarea{ font-size:16px; } /* evita zoom do iOS */
   border-color: rgba(255, 255, 255, 0.5);
 }
 
+.chip.user-correct-answer {
+  background: var(--bs-success-bg-subtle); /* Verde claro do Bootstrap */
+  border-color: var(--bs-success);
+  color: var(--bs-success-text-emphasis);
+  font-weight: 900;
+}
+
 /* --- Estilos para o Modal de Fim de Rodada --- */
 
 
