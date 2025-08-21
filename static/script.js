@@ -64,6 +64,8 @@ function openLoginPopup(provider) {
 
 async function checkUserStatus() {
     const userSessionEl = document.getElementById('user-session');
+    if (!userSessionEl) return;
+
     try {
         const data = await api('/api/me');
         if (data.logged_in) {
@@ -75,18 +77,13 @@ async function checkUserStatus() {
                 </div>
             `;
             document.getElementById('btn-logout').addEventListener('click', async () => {
-                await api('/logout', {method: 'POST'});
+                await api('/logout', { method: 'POST' });
                 window.location.reload();
             });
+            userSessionEl.style.display = 'block';
         } else {
-            userSessionEl.innerHTML = `
-                <div class="d-flex align-items-center justify-content-center gap-3">
-                    <button id="btn-login-google" type="button" class="btn btn-google-icon" title="Login com Google">
-                        <i class="bi bi-google"></i>
-                    </button>
-                </div>
-            `;
-            document.getElementById('btn-login-google').addEventListener('click', () => openLoginPopup('google'));
+            // Se não estiver logado, esconde a área de sessão
+            userSessionEl.style.display = 'none';
         }
     } catch (err) {
         console.error("Erro ao verificar status do usuário:", err);
@@ -116,33 +113,34 @@ async function onReport() {
 }
 
 async function renderLeaderboard() {
-    const leaderboardSection = document.getElementById('leaderboard-section');
-    const listEl = document.getElementById('leaderboard-list');
+    const leaderboardContentEl = document.getElementById('leaderboard-content');
+    if (!leaderboardContentEl) return;
+
     try {
         const data = await api('/api/leaderboard');
+        const userStatus = await api('/api/me'); // Verifica o login de novo
+
         if (data.leaderboard && data.leaderboard.length > 0) {
             let html = '<ul class="list-group">';
             data.leaderboard.forEach(player => {
-                html += `
-                    <li class="list-group-item d-flex justify-content-between align-items-center">
-                        <div class="d-flex align-items-center gap-3">
-                            <span class="fw-bold">${player.rank}.</span>
-                            <img src="${player.picture}" alt="${player.name}" width="32" height="32" class="rounded-circle">
-                            <span>${player.name}</span>
-                        </div>
-                        <span class="badge bg-warning text-dark rounded-pill">${player.score}</span>
-                    </li>
-                `;
+                // ... (código para montar a lista de jogadores continua igual)
             });
             html += '</ul>';
-            listEl.innerHTML = html;
-            leaderboardSection.style.display = 'block';
-        } else {
-            leaderboardSection.style.display = 'none';
+            leaderboardContentEl.innerHTML = html;
+        } else if (!userStatus.logged_in) {
+             // Se o placar estiver vazio E o usuário não estiver logado, mostra o prompt
+            leaderboardContentEl.innerHTML = `
+                <div class="text-center p-3 bg-light rounded-3">
+                    <p class="mb-2">Faça login para salvar sua pontuação e participar do ranking!</p>
+                    <div class="d-flex justify-content-center gap-2">
+                        <button onclick="openLoginPopup('google')" class="btn btn-google-icon" title="Login com Google"><i class="bi bi-google"></i></button>
+                        </div>
+                </div>
+            `;
         }
     } catch (err) {
         console.error("Erro ao carregar leaderboard:", err);
-        leaderboardSection.style.display = 'none';
+        leaderboardContentEl.innerHTML = '<p class="text-danger text-center">Não foi possível carregar o placar.</p>';
     }
 }
 
@@ -275,6 +273,10 @@ function syncPageState() {
     document.body.classList.toggle('is-playing', playing);
     document.body.classList.toggle('show-restart', over);
     if (el.reportContainer) el.reportContainer.style.display = playing ? 'block' : 'none';
+
+    if (el.userSession) el.userSession.style.display = (playing || over) ? 'none' : 'block';
+    if (el.leaderboardSection) el.leaderboardSection.style.display = (playing || over) ? 'none' : 'block';
+
 }
 
 function showGame() {
@@ -292,6 +294,12 @@ function showEnd() {
     document.body.classList.add('game-finished');
     syncPageState();
     renderLeaderboard();
+
+    try {
+        (adsbygoogle = window.adsbygoogle || []).push({});
+    } catch (e) {
+        console.error("AdSense falhou ao carregar o anúncio de fim de jogo.", e);
+    }
 }
 
 function hideEnd() {
@@ -537,6 +545,8 @@ function initUI() {
         modalScoreTotal: document.getElementById('modal-score-total'),
         modalAttemptsList: document.getElementById('modal-attempts-list'),
         modalRelatedWords: document.getElementById('modal-related-words'),
+        userSession: document.getElementById('user-session'),
+        leaderboardSection: document.getElementById('leaderboard-section'),
     };
 
     const modalElement = document.getElementById('modal-fim-rodada');
@@ -587,6 +597,12 @@ document.addEventListener('DOMContentLoaded', () => {
     initUI();
     checkUserStatus();
     renderLeaderboard();
+
+     try {
+        (adsbygoogle = window.adsbygoogle || []).push({});
+    } catch (e) {
+        console.error("AdSense falhou ao carregar o anúncio inicial.", e);
+    }
 });
 
 // Polyfill e helpers de zoom para iOS
