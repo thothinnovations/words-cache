@@ -4,11 +4,10 @@
     <meta charset="UTF-8"/>
     <meta name="viewport"
           content="width=device-width, initial-scale=1, viewport-fit=cover, maximum-scale=1, user-scalable=no">
-
     <title>Jogo de Antônimos</title>
 
-    <script async src="https://pagead2.googlesyndication.com/pagead/js/adsbygoogle.js?client=ca-pub-2317361706945248"
-            crossorigin="anonymous"></script>
+   <script async src="https://pagead2.googlesyndication.com/pagead/js/adsbygoogle.js?client=ca-pub-2317361706945248"
+     crossorigin="anonymous"></script>
 
     <link href="https://cdn.jsdelivr.net/npm/bootstrap@5.3.3/dist/css/bootstrap.min.css" rel="stylesheet">
     <link href="https://cdn.jsdelivr.net/npm/bootstrap-icons@1.11.3/font/bootstrap-icons.css" rel="stylesheet">
@@ -22,62 +21,73 @@
 
 <main class="container py-3" style="max-width:1080px;">
 
-    <section class="hero mb-4 position-relative">
-        <div class="shine"></div>
-        <div class="d-flex align-items-center justify-content-between flex-wrap gap-3">
-            <div class="d-flex align-items-center gap-3">
-                <div class="display-4">💥</div>
-                <div>
-                    <h1 class="gradient-title display-6 mb-2">Jogo de Antônimos</h1>
-                    <p class="mb-0 lead" style="color:rgba(15,23,42,.85)">
-                        Pense rápido, acerte o antônimo e domine o placar.
-                    </p>
+    <section id="initial-screen">
+        <div class="hero mb-4 position-relative">
+            <div class="shine"></div>
+            <div class="d-flex align-items-center justify-content-between flex-wrap gap-3">
+                <div class="d-flex align-items-center gap-3">
+                    <div class="display-4">💥</div>
+                    <div>
+                        <h1 class="gradient-title display-6 mb-2">Jogo de Antônimos</h1>
+                        <p class="mb-0 lead" style="color:rgba(15,23,42,.85)">
+                            Pense rápido, acerte o antônimo e domine o placar.
+                        </p>
+                    </div>
+                </div>
+                <div class="text-end">
+                    <span class="badge badge-glow rounded-pill px-3 py-2"><i class="bi bi-stars me-1"></i> 12 rodadas</span>
                 </div>
             </div>
-            <div class="text-end">
-                <span class="badge badge-glow rounded-pill px-3 py-2"><i class="bi bi-stars me-1"></i> 12 rodadas</span>
+            <div class="mt-3 d-grid">
+                <button id="btn-iniciar" type="button" class="btn btn-aurora btn-lg px-4 w-100 d-flex align-items-center justify-content-center">
+                    <span class="shine"></span>
+                    <span class="btn-text"><i class="bi bi-play-fill me-2"></i> Iniciar Partida</span>
+                    <span class="spinner-border spinner-border-sm ms-2 d-none" role="status"></span>
+                </button>
             </div>
         </div>
-        <div class="mt-3 d-grid">
-            <button id="btn-iniciar" type="button"
-                    class="btn btn-aurora btn-lg px-4 w-100 d-flex align-items-center justify-content-center">
-                <span class="shine"></span>
-                <span class="btn-text"><i class="bi bi-play-fill me-2"></i> Iniciar Partida</span>
-                <span class="spinner-border spinner-border-sm ms-2 d-none" role="status"></span>
-            </button>
+
+        <section id="leaderboard-container" class="card glow-card mb-4">
+            <div class="card-body">
+                <div id="user-session" class="text-center mb-3"></div>
+                <h3 class="h6 m-0"><i class="bi bi-trophy-fill text-warning me-1"></i> Leaderboard</h3>
+                <div id="leaderboard-content" class="mt-3"></div>
+            </div>
+        </section>
+
+        <div class="ad-container mb-4">
+            <ins class="adsbygoogle"
+                 style="display:block"
+                 data-ad-client="ca-pub-2317361706945248"
+                 data-ad-slot="1993771114"
+                 data-ad-format="auto"
+                 data-full-width-responsive="true"></ins>
         </div>
+
+        <section id="help-section" class="card glow-card">
+            <div class="card-body">
+                <div class="d-flex align-items-start gap-3">
+                    <div class="fs-4">✨</div>
+                    <div>
+                        <div class="fw-bold mb-1">Dicas para pontuar alto</div>
+                        <ul class="mb-0 ps-3">
+                            <li>Responda rápido para ganhar pontos de tempo.</li>
+                            <li>Preste atenção à acentuação.</li>
+                            <li>Use o botão <em>Pular</em> se travar — às vezes vale mais avançar.</li>
+                            <li>A 1ª tentativa vale mais pontos de bônus.</li>
+                        </ul>
+                    </div>
+                </div>
+            </div>
+        </section>
     </section>
 
-    <section id="leaderboard-container" class="card glow-card mb-4">
-        <div class="card-body">
-            <div id="user-session" class="text-center mb-3" style="display: none;"></div>
-            <h3 class="h6 m-0"><i class="bi bi-trophy-fill text-warning me-1"></i> Leaderboard</h3>
-            <div id="leaderboard-content" class="mt-3"></div>
-        </div>
-    </section>
-
-    <div class="ad-container mb-4">
-        <ins class="adsbygoogle"
-             style="display:block"
-             data-ad-client="ca-pub-2317361706945248"
-             data-ad-slot="6390496912"
-             data-ad-format="auto"
-             data-full-width-responsive="true"></ins>
-    </div>
-
-    <section id="game-container" class="mb-4">
-        <div id="game-info" class="card glow-card mb-3" style="display:none">
+    <section id="game-screen" style="display: none;">
+        <div id="game-info" class="card glow-card mb-3">
             <div class="card-body">
                 <div class="d-flex align-items-center justify-content-between">
-                    <h2 class="h6 m-0">
-                        <i class="bi bi-lightning-charge-fill text-warning"></i>
-                        Rodada <span id="rodada-atual">0</span> de 12
-                    </h2>
-                    <p class="m-0">
-                        <span class="fw-bold">Pontuação:</span>
-                        <span id="pontuacao-total">0</span>
-                        <span id="pontos-tempo" class="ms-2 small opacity-75"></span>
-                    </p>
+                    <h2 class="h6 m-0"><i class="bi bi-lightning-charge-fill text-warning"></i> Rodada <span id="rodada-atual">0</span> de 12</h2>
+                    <p class="m-0"><span class="fw-bold">Pontuação:</span> <span id="pontuacao-total">0</span><span id="pontos-tempo" class="ms-2 small opacity-75"></span></p>
                 </div>
                 <div class="mt-3">
                     <div class="small text-muted text-uppercase"><b>Palavra principal:</b></div>
@@ -88,22 +98,28 @@
                     <div id="contextos-container" class="mt-2"></div>
                 </div>
                 <form id="form-resposta" class="mt-3 d-flex gap-2 flex-column flex-sm-row">
-                    <input id="input-resposta" type="text" autocomplete="off" placeholder="Sua resposta…"
-                           class="form-control form-control-lg flex-grow-1"/>
+                    <input id="input-resposta" type="text" autocomplete="off" placeholder="Sua resposta…" class="form-control form-control-lg flex-grow-1"/>
                     <div class="d-flex gap-2">
-                        <button id="btn-pular" type="button" class="btn btn-outline-dark btn-lg">
-                            <i class="bi bi-skip-forward-fill me-1"></i> Pular
-                        </button>
-                        <button type="submit" class="btn btn-aurora btn-lg">
-                            <span class="shine"></span><i class="bi bi-send-fill me-1"></i> Enviar
-                        </button>
+                        <button id="btn-pular" type="button" class="btn btn-outline-dark btn-lg"><i class="bi bi-skip-forward-fill me-1"></i> Pular</button>
+                        <button type="submit" class="btn btn-aurora btn-lg"><span class="shine"></span><i class="bi bi-send-fill me-1"></i> Enviar</button>
                     </div>
                 </form>
                 <p class="small text-muted mt-2">Tentativas restantes: <span id="tentativas-restantes">5</span></p>
             </div>
         </div>
+        <section id="history-section" class="card glow-card mb-4">
+            <div class="card-body">
+                <div class="d-flex align-items-center justify-content-between">
+                    <h3 class="h6 m-0"><i class="bi bi-clock-history me-1 text-primary"></i> Histórico</h3>
+                    <span id="tempo-total" class="small text-muted"></span>
+                </div>
+                <div id="hist-list" class="accordion mt-3"></div>
+            </div>
+        </section>
+    </section>
 
-        <div id="game-over" class="card glow-card mb-3" style="display:none">
+    <section id="game-over-screen" style="display: none;">
+        <div id="game-over" class="card glow-card mb-3">
             <div class="card-body text-center">
                 <h2 class="h6 mb-3"><i class="bi bi-trophy-fill text-warning"></i> Fim de jogo!</h2>
                 <div class="row g-3">
@@ -125,46 +141,13 @@
                         <span class="shine"></span><i class="bi bi-arrow-clockwise me-1"></i> Jogar de novo
                     </button>
                 </div>
-
-                <div class="card-body text-center">
-                    <div class="ad-container mt-3">
-                        <ins class="adsbygoogle"
-                             style="display:block"
-                             data-ad-client="ca-pub-2317361706945248"
-                             data-ad-slot="1993771114" data-ad-format="auto"
-                             data-full-width-responsive="true"></ins>
-                    </div>
+                <div class="ad-container mt-3">
+                    <ins class="adsbygoogle" style="display:block" data-ad-client="ca-pub-2317361706945248"
+                         data-ad-slot="6390496912" data-ad-format="auto"
+                         data-full-width-responsive="true"></ins>
                 </div>
             </div>
         </div>
-
-
-        <section id="history-section" class="card glow-card mb-4" style="display:none;">
-            <div class="card-body">
-                <div class="d-flex align-items-center justify-content-between">
-                    <h3 class="h6 m-0"><i class="bi bi-clock-history me-1 text-primary"></i> Histórico</h3>
-                    <span id="tempo-total" class="small text-muted"></span>
-                </div>
-                <div id="hist-list" class="accordion mt-3"></div>
-            </div>
-        </section>
-
-        <section id="help-section" class="card glow-card">
-            <div class="card-body">
-                <div class="d-flex align-items-start gap-3">
-                    <div class="fs-4">✨</div>
-                    <div>
-                        <div class="fw-bold mb-1">Dicas para pontuar alto</div>
-                        <ul class="mb-0">
-                            <li>Responda rápido para ganhar pontos de tempo.</li>
-                            <li>Preste atenção à acentuação.</li>
-                            <li>Use o botão <em>Pular</em> se travar — às vezes vale mais avançar.</li>
-                            <li>A 1ª tentativa vale mais pontos de bônus.</li>
-                        </ul>
-                    </div>
-                </div>
-            </div>
-        </section>
     </section>
 
     <div class="modal fade" id="modal-fim-rodada" tabindex="-1" aria-hidden="true">
@@ -177,18 +160,11 @@
                 <div class="modal-body">
                     <div class="score-breakdown mb-4">
                         <h2 class="h6 mb-2">Pontuação da Rodada</h2>
-                        <div class="d-flex justify-content-between"><span>Palavra</span><span class="fw-bold"
-                                                                                              id="modal-score-word">0</span>
-                        </div>
-                        <div class="d-flex justify-content-between"><span>Tempo</span><span class="fw-bold"
-                                                                                            id="modal-score-time">0</span>
-                        </div>
-                        <div class="d-flex justify-content-between"><span>Bônus de Tentativa</span><span class="fw-bold"
-                                                                                                         id="modal-score-bonus">0</span>
-                        </div>
+                        <div class="d-flex justify-content-between"><span>Palavra</span><span class="fw-bold" id="modal-score-word">0</span></div>
+                        <div class="d-flex justify-content-between"><span>Tempo</span><span class="fw-bold" id="modal-score-time">0</span></div>
+                        <div class="d-flex justify-content-between"><span>Bônus de Tentativa</span><span class="fw-bold" id="modal-score-bonus">0</span></div>
                         <hr>
-                        <div class="d-flex justify-content-between fs-5"><span class="fw-bold">Total</span><span
-                                class="fw-bold text-success" id="modal-score-total">0</span></div>
+                        <div class="d-flex justify-content-between fs-5"><span class="fw-bold">Total</span><span class="fw-bold text-success" id="modal-score-total">0</span></div>
                     </div>
                     <div class="mb-4">
                         <h2 class="h6 mb-2">Suas Tentativas</h2>
@@ -201,7 +177,7 @@
                     <div class="text-center border-top pt-3">
                         <p class="mb-2 small text-muted">Encontrou um problema ou uma palavra inadequada?</p>
                         <button id="btn-reportar" type="button" class="btn btn-sm btn-outline-danger">
-                            <i class="bi bi-flag-fill me-1"></i> Reportar para Análise
+                            <i class="bi bi-flag-fill me-1"></i> Reportar Rodada Atual para Análise
                         </button>
                     </div>
                 </div>
@@ -213,7 +189,6 @@
             </div>
         </div>
     </div>
-
 </main>
 
 <div id="toastContainer"></div>
