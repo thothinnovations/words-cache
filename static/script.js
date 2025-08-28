@@ -1,8 +1,23 @@
 /* =========================================================
- * Jogo de Antônimos — Frontend (script.js) - Versão Final
- * Lógica de telas separadas, modal e placar corrigidos.
+ * Jogo de Antônimos — Frontend (script.js)
  * =======================================================*/
+
+const GAME = document.querySelector('meta[name="game"]')?.content || 'antonyms';
+const routes = (GAME === 'synonyms')
+  ? {
+      iniciar: '/syn/iniciar_partida',
+      submeter: '/syn/submeter_resposta',
+      contexto: (id) => `/syn/contexto/${id}`,
+    }
+  : {
+      iniciar: '/iniciar_partida',
+      submeter: '/submeter_resposta',
+      contexto: (id) => `/contexto/${id}`,
+    };
+
+
 console.log('⚙️ script.js carregado');
+
 
 /* ===== Config ===== */
 const TIME_MAX_POINTS = 500;
@@ -52,92 +67,37 @@ function showToast({title = '', text = '', variant = 'primary', delay = 3500} = 
     toast.show();
 }
 
+/* ===== Login popup ===== */
 function openLoginPopup(provider) {
-    window.open(`/login/${provider}`, 'OAuth', 'width=800,height=600');
+    const next = encodeURIComponent(location.pathname + location.search || '/');
+    const w = 520, h = 650;
+    const y = window.top.outerHeight / 2 + window.top.screenY - (h / 2);
+    const x = window.top.outerWidth / 2 + window.top.screenX - (w / 2);
+    window.open(`/login/${provider}?next=${next}`, 'google_oauth_popup',
+        `popup=yes,width=${w},height=${h},top=${y},left=${x}`);
 }
 
+/* ===== Sessão ===== */
 async function checkUserStatus() {
-    const userSessionEl = document.getElementById('user-session');
-    if (!userSessionEl) return;
-    try {
-        const data = await api('/api/me');
-        if (data.logged_in) {
-            userSessionEl.style.display = 'block';
-            userSessionEl.innerHTML = `
-                <div class="d-flex align-items-center justify-content-center gap-2">
-                    <img src="${data.user.picture}" alt="${data.user.name}" width="32" height="32" class="rounded-circle">
-                    <span class="fw-semibold">${data.user.name}</span>
-                    <button id="btn-logout" class="btn btn-sm btn-outline-dark">Sair</button>
-                </div>`;
-            document.getElementById('btn-logout').addEventListener('click', async () => {
-                await api('/logout', {method: 'POST'});
-                window.location.reload();
-            });
-        }
-    } catch (err) {
-        console.error("Erro ao verificar status do usuário:", err);
-        userSessionEl.innerHTML = '<p class="text-danger">Não foi possível conectar.</p>';
+    const logoutButton = document.getElementById('btn-logout');
+    if (logoutButton) {
+        logoutButton.addEventListener('click', async () => {
+            await api('/logout', {method: 'POST'});
+            window.location.reload();
+        });
     }
 }
 
-async function onReport() {
-    if (!state.partidaEmAndamento || !state.currentContextId) {
-        showToast({title: 'Ação inválida', text: 'Não há uma rodada ativa para reportar.', variant: 'warning'});
-        return;
+/* ===== API helper ===== */
+async function api(url, options) {
+    const res = await fetch(url, options);
+    const body = await res.text();
+    if (!res.ok) {
+        let msg = `Erro HTTP ${res.status}`;
+        try { msg = JSON.parse(body)?.detail || JSON.parse(body)?.erro || msg; } catch {}
+        throw new Error(msg);
     }
-    const confirmed = confirm(`Você gostaria de enviar esta palavra/contexto para análise?\n\nPalavra: ${state.currentWord}\nID do Contexto: ${state.currentContextId}`);
-    if (confirmed) {
-        try {
-            await api('/api/reportar-palavra', {
-                method: 'POST',
-                headers: {'Content-Type': 'application/json'},
-                body: JSON.stringify({context_id: state.currentContextId}),
-            });
-            showToast({title: 'Obrigado!', text: 'A palavra foi enviada para análise.', variant: 'success'});
-        } catch (err) {
-            showToast({title: 'Erro', text: err.message, variant: 'danger'});
-        }
-    }
-}
-
-async function renderLeaderboard() {
-    const leaderboardContentEl = document.getElementById('leaderboard-content');
-    if (!leaderboardContentEl) return;
-    try {
-        const data = await api('/api/leaderboard');
-        const userStatus = await api('/api/me');
-        if (data.leaderboard && data.leaderboard.length > 0) {
-            let html = '<ul class="list-group list-group-flush">';
-            // CORREÇÃO CRÍTICA: O CÓDIGO ABAIXO ESTAVA FALTANDO
-            data.leaderboard.forEach(player => {
-                html += `
-                    <li class="list-group-item d-flex justify-content-between align-items-center">
-                        <div class="d-flex align-items-center gap-3">
-                            <span class="fw-bold">${player.rank}.</span>
-                            <img src="${player.picture}" alt="${player.name}" width="32" height="32" class="rounded-circle">
-                            <span>${player.name}</span>
-                        </div>
-                        <span class="badge bg-warning text-dark rounded-pill">${player.score}</span>
-                    </li>
-                `;
-            });
-            html += '</ul>';
-            leaderboardContentEl.innerHTML = html;
-        } else if (!userStatus.logged_in) {
-            leaderboardContentEl.innerHTML = `
-                <div class="text-center p-3 bg-light rounded-3 mt-3">
-                    <p class="mb-2 fw-semibold">Faça login para salvar sua pontuação e participar do ranking!</p>
-                    <div class="d-flex justify-content-center gap-2">
-                        <button onclick="openLoginPopup('google')" class="btn btn-google-icon" title="Login com Google"><i class="bi bi-google"></i></button>
-                    </div>
-                </div>`;
-        } else {
-            leaderboardContentEl.innerHTML = '<p class="text-center text-muted small mt-3">Ainda não há pontuações. Seja o primeiro!</p>';
-        }
-    } catch (err) {
-        console.error("Erro ao carregar leaderboard:", err);
-        leaderboardContentEl.innerHTML = '<p class="text-danger text-center">Não foi possível carregar o placar.</p>';
-    }
+    return JSON.parse(body || '{}');
 }
 
 /* ===== Estado do Jogo ===== */
@@ -150,26 +110,10 @@ const state = {
 let el = {};
 let endRoundModal = null;
 
-/* ===== Funções Auxiliares ===== */
-async function api(url, options) {
-    const res = await fetch(url, options);
-    const body = await res.text();
-    if (!res.ok) {
-        let msg = `Erro HTTP ${res.status}`;
-        try {
-            const parsed = JSON.parse(body);
-            msg = parsed?.detail || parsed?.erro || msg;
-        } catch {
-        }
-        throw new Error(msg);
-    }
-    return JSON.parse(body || '{}');
-}
-
+/* ===== Tempo/Pontos ===== */
 function secondsElapsed() {
     return state.tempoInicio ? Math.floor((Date.now() - state.tempoInicio) / 1000) : 0;
 }
-
 function updateTimeHUD() {
     if (!el.pontosTempo) return;
     const s = secondsElapsed();
@@ -177,91 +121,47 @@ function updateTimeHUD() {
     const pts = Math.max(0, TIME_MAX_POINTS - penalty);
     el.pontosTempo.textContent = `${s}s (${pts} pontos)`;
 }
+function startTimer() { stopTimer(); updateTimeHUD(); state.timerId = setInterval(updateTimeHUD, 1000); }
+function stopTimer() { if (state.timerId) { clearInterval(state.timerId); state.timerId = null; } }
 
-function startTimer() {
-    stopTimer();
-    updateTimeHUD();
-    state.timerId = setInterval(updateTimeHUD, 1000);
-}
-
-function stopTimer() {
-    if (state.timerId) {
-        clearInterval(state.timerId);
-        state.timerId = null;
-    }
-}
-
-function totalSecondsElapsed() {
-    return state.partidaInicio ? Math.floor((Date.now() - state.partidaInicio) / 1000) : 0;
-}
-
+function totalSecondsElapsed() { return state.partidaInicio ? Math.floor((Date.now() - state.partidaInicio) / 1000) : 0; }
 function fmtDuracao(total) {
-    const h = Math.floor(total / 3600);
-    const m = Math.floor((total % 3600) / 60);
-    const s = total % 60;
+    const h = Math.floor(total / 3600), m = Math.floor((total % 3600) / 60), s = total % 60;
     const pad2 = (n) => String(n).padStart(2, '0');
     return h > 0 ? `${h}:${pad2(m)}:${pad2(s)}` : `${m}:${pad2(s)}`;
 }
+function updateTotalHUD() { if (el.tempoTotal) el.tempoTotal.textContent = fmtDuracao(totalSecondsElapsed()); }
+function startTotalTimer() { stopTotalTimer(); state.partidaInicio = Date.now(); updateTotalHUD(); state.totalTimerId = setInterval(updateTotalHUD, 1000); }
+function stopTotalTimer() { if (state.totalTimerId) { clearInterval(state.totalTimerId); state.totalTimerId = null; } }
 
-function updateTotalHUD() {
-    if (el.tempoTotal) el.tempoTotal.textContent = fmtDuracao(totalSecondsElapsed());
-}
+/* ===== Histórico ===== */
+function clearHistory() { state.history = []; if (el.histList) el.histList.innerHTML = ''; }
+function startRoundHistory(data) { state.history.push({attempts: [], finalScore: null, finalSeconds: null, ...data}); }
+function pushAttemptToHistory(data) { const item = state.history[state.history.length - 1]; if (!item) return; const n = item.attempts.length + 1; item.attempts.push({n, ...data}); }
+function finalizeRoundHistory(data) { const item = state.history[state.history.length - 1]; if (!item) return; item.finalScore = Number(data.score) || 0; item.finalSeconds = Number(data.seconds) || 0; }
 
-function startTotalTimer() {
-    stopTotalTimer();
-    state.partidaInicio = Date.now();
-    updateTotalHUD();
-    state.totalTimerId = setInterval(updateTotalHUD, 1000);
-}
-
-function stopTotalTimer() {
-    if (state.totalTimerId) {
-        clearInterval(state.totalTimerId);
-        state.totalTimerId = null;
-    }
-}
-
-function clearHistory() {
-    state.history = [];
-    if (el.histList) el.histList.innerHTML = '';
-}
-
-function startRoundHistory(data) {
-    state.history.push({attempts: [], finalScore: null, finalSeconds: null, ...data});
-}
-
-function pushAttemptToHistory(data) {
-    const item = state.history[state.history.length - 1];
-    if (!item) return;
-    const n = item.attempts.length + 1;
-    item.attempts.push({n, ...data});
-}
-
-function finalizeRoundHistory(data) {
-    const item = state.history[state.history.length - 1];
-    if (!item) return;
-    item.finalScore = Number(data.score) || 0;
-    item.finalSeconds = Number(data.seconds) || 0;
-}
-
+/* ===== Normalização ===== */
 function _norm_basic(s) {
     if (!s) return "";
-    return s.normalize("NFD").replace(/[\u0300-\u036f]/g, "").toLowerCase().trim();
+    s = s.normalize("NFD").replace(/[\u0300-\u036f]/g, "").toLowerCase();
+    s = s.replace(/[^a-z0-9\s]+/gi, " ").replace(/\s+/g, " ").trim();
+    return s;
 }
 
-/* ===== LÓGICA DA TELA INTERMEDIÁRIA (MODAL) ===== */
+/* ===== Modal fim de rodada ===== */
 async function showEndRoundModal(data) {
     const roundHistory = state.history[state.history.length - 1];
     if (!roundHistory) return;
 
     const scoreData = data.pontuacao_detalhada || {};
-    el.modalScoreWord.textContent = scoreData.palavra || 0;
-    el.modalScoreTime.textContent = scoreData.tempo || 0;
-    el.modalScoreBonus.textContent = scoreData.bonus || 0;
-    el.modalScoreTotal.textContent = data.pontuacao_rodada || 0;
+    if (el.modalScoreWord) el.modalScoreWord.textContent = scoreData.palavra || 0;
+    if (el.modalScoreTime) el.modalScoreTime.textContent = scoreData.tempo || 0;
+    if (el.modalScoreBonus) el.modalScoreBonus.textContent = scoreData.bonus || 0;
+    if (el.modalScoreTotal) el.modalScoreTotal.textContent = data.pontuacao_rodada || 0;
 
     const userCorrectAnswer = data.acertou ? data.resposta_correta : null;
-    el.modalAttemptsList.innerHTML = '';
+
+    if (el.modalAttemptsList) el.modalAttemptsList.innerHTML = '';
     roundHistory.attempts.forEach(att => {
         const isCorrectAttempt = userCorrectAnswer && _norm_basic(att.answer) === _norm_basic(userCorrectAnswer);
         const icon = isCorrectAttempt ? '<i class="bi bi-check-circle-fill ms-2"></i>' : '<i class="bi bi-x-circle-fill ms-2"></i>';
@@ -275,7 +175,7 @@ async function showEndRoundModal(data) {
     el.modalRelatedWords.innerHTML = '<span>Carregando...</span>';
     try {
         const relatedData = await api(`/contexto/${state.currentContextId}`);
-        el.modalRelatedWords.innerHTML = '';
+        if (el.modalRelatedWords) el.modalRelatedWords.innerHTML = '';
         (relatedData.related_words || []).forEach(word => {
             const chip = document.createElement('span');
             chip.className = 'chip';
@@ -291,13 +191,9 @@ async function showEndRoundModal(data) {
     state.proximaRodadaData = data;
     endRoundModal.show();
 }
+function nextRoundHandler() { endRoundModal.hide(); renderRound(state.proximaRodadaData); }
 
-function nextRoundHandler() {
-    endRoundModal.hide();
-    renderRound(state.proximaRodadaData);
-}
-
-/* ===== RENDERIZAÇÃO E CONTROLE DE TELAS ===== */
+/* ===== Render ===== */
 function renderRound(data) {
     el.rodada.textContent = data.rodada ?? 0;
     el.pontuacaoTotal.textContent = data.pontuacao_total ?? 0;
@@ -315,9 +211,8 @@ function renderRound(data) {
     startTimer();
 }
 
-/* ===== HANDLERS (AÇÕES DO USUÁRIO) ===== */
+/* ===== Handlers ===== */
 let starting = false;
-
 async function onStart() {
     if (starting) return;
     starting = true;
@@ -342,7 +237,7 @@ async function onStart() {
         renderRound(data);
     } catch (err) {
         showToast({title: 'Erro ao iniciar', text: err.message, variant: 'danger'});
-        el.initialScreen.style.display = 'block'; // Mostra a tela inicial de volta em caso de erro
+        el.initialScreen.style.display = 'block';
     } finally {
         starting = false;
         if (el.btnIniciar) {
@@ -352,95 +247,150 @@ async function onStart() {
         }
     }
 }
-
 function onEndGame(data) {
-    stopTimer();
-    stopTotalTimer();
-    state.partidaEmAndamento = false;
-
-    el.gameScreen.style.display = 'none';
-    el.gameOverScreen.style.display = 'block';
-
-    el.pontuacaoFinal.textContent = data.pontuacao_final;
-    el.duracaoFinal.textContent = fmtDuracao(totalSecondsElapsed());
-
+    stopTimer(); stopTotalTimer(); state.partidaEmAndamento = false;
+    el.gameScreen.style.display = 'none'; el.gameOverScreen.style.display = 'block';
+    if (el.pontuacaoFinal) el.pontuacaoFinal.textContent = data.pontuacao_final;
+    if (el.duracaoFinal) el.duracaoFinal.textContent = fmtDuracao(totalSecondsElapsed());
     document.body.classList.add('game-finished');
-
-
-    checkUserStatus();
-    renderLeaderboard();
-
-    try {
-        (adsbygoogle = window.adsbygoogle || []).push({});
-    } catch (e) {
-        console.error("AdSense falhou em 'fim de jogo'.", e);
-    }
+    checkUserStatus(); renderLeaderboard();
+    try { (adsbygoogle = window.adsbygoogle || []).push({}); } catch (e) { console.error("AdSense falhou em 'fim de jogo'.", e); }
 }
-
 async function onSubmit(evt) {
     evt.preventDefault();
     const answer = el.inputResposta.value.trim();
     const secs = secondsElapsed();
-
-    el.btnEnviar.disabled = true;
-    el.btnPular.disabled = true;
-
+    if (!answer) { try { await onSkip(); } catch (e) {} return; }
+el.btnEnviar.disabled = true; el.btnPular.disabled = true;
     try {
         const data = await api('/submeter_resposta', {
             method: 'POST',
             headers: {'Content-Type': 'application/json'},
             body: JSON.stringify({palavra_jogador: answer, tempo_em_segundos: secs}),
         });
-
-        pushAttemptToHistory({answer: answer || '(pulado)', seconds: secs});
-
+        pushAttemptToHistory({answer: answer || '(vazio)', seconds: secs});
         if (data.status === 'mesma_rodada') {
             el.tentativasRestantes.textContent = data.tentativas_restantes;
-            showToast({
-                title: '❌ Resposta incorreta',
-                text: `Tentativas restantes: ${data.tentativas_restantes}.`,
-                variant: 'danger'
-            });
-            el.inputResposta.value = '';
-            el.inputResposta.focus();
-        } else if (data.status === 'proxima_rodada') {
-            stopTimer();
-            finalizeRoundHistory({score: data.pontuacao_rodada, seconds: secs});
-            await showEndRoundModal(data);
+            showToast({title: '❌ Resposta incorreta', text: `Tentativas restantes: ${data.tentativas_restantes}.`, variant: 'danger'});
+            el.inputResposta.value = ''; el.inputResposta.focus();
+        } else if (data.status === 'proxima_rodada' || data.status_frontend === 'fim_rodada' || data.mostrar_intermediaria === true) {
+            stopTimer(); finalizeRoundHistory({score: data.pontuacao_rodada, seconds: secs}); await showEndRoundModal(data);
         } else if (data.status === 'fim') {
-            finalizeRoundHistory({score: data.pontuacao_rodada, seconds: secs});
-            onEndGame(data);
+            finalizeRoundHistory({score: data.pontuacao_rodada, seconds: secs}); onEndGame(data);
         }
     } catch (err) {
         showToast({title: 'Erro', text: err.message, variant: 'danger'});
     } finally {
-        el.btnEnviar.disabled = false;
-        el.btnPular.disabled = false;
+        el.btnEnviar.disabled = false; el.btnPular.disabled = false;
+    }
+}
+async function onSkip() {
+    if (!state.partidaEmAndamento) return;
+
+    const secs = secondsElapsed();
+
+    if (el.btnPular) el.btnPular.disabled = true;
+    if (el.btnEnviar) el.btnEnviar.disabled = true;
+
+    try {
+        const data = await api('/pular', { method: 'POST' });
+
+        // registra no histórico como pulado
+        pushAttemptToHistory({ answer: '(pulado)', seconds: secs });
+
+        if (data.status === 'proxima_rodada' || data.status_frontend === 'fim_rodada' || data.mostrar_intermediaria === true) {
+            stopTimer();
+            finalizeRoundHistory({ score: data.pontuacao_rodada || 0, seconds: secs });
+            await showEndRoundModal(data);
+        } else if (data.status === 'fim') {
+            finalizeRoundHistory({ score: 0, seconds: secs });
+            onEndGame(data);
+        } else if (data.status === 'mesma_rodada') {
+            // só tenta atualizar se realmente existir no HTML e no retorno
+            if (el.tentativasRestantes && data.tentativas_restantes != null) {
+                el.tentativasRestantes.textContent = data.tentativas_restantes;
+            }
+        }
+    } catch (err) {
+        showToast({ title: 'Erro', text: err.message, variant: 'danger' });
+    } finally {
+        if (el.btnPular) el.btnPular.disabled = false;
+        if (el.btnEnviar) el.btnEnviar.disabled = false;
+        if (el.inputResposta) {
+            el.inputResposta.value = '';
+            el.inputResposta.focus();
+        }
     }
 }
 
-async function onSkip() {
-    el.inputResposta.value = '';
-    await onSubmit(new Event('submit', {cancelable: true}));
+async function onReport() {
+  if (!state.partidaEmAndamento || !state.currentContextId) {
+    showToast({ title: 'Ação inválida', text: 'Não há uma rodada ativa para reportar.', variant: 'warning' });
+    return;
+  }
+  const ok = confirm(`Você gostaria de enviar esta palavra/contexto para análise?\n\nPalavra: ${state.currentWord}\nID do Contexto: ${state.currentContextId}`);
+  if (!ok) return;
+
+  try {
+    await api('/api/reportar-palavra', {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({ context_id: state.currentContextId }),
+    });
+    showToast({ title: 'Obrigado!', text: 'A rodada foi enviada para análise.', variant: 'success' });
+  } catch (err) {
+    showToast({ title: 'Erro', text: err.message, variant: 'danger' });
+  }
 }
 
-/* ===== INICIALIZAÇÃO DA UI ===== */
+/* ===== Leaderboard ===== */
+async function renderLeaderboard() {
+    const leaderboardContentEl = document.getElementById('leaderboard-content');
+    const leaderboardFinalEl = document.getElementById('leaderboard-final');
+    if (!leaderboardContentEl && !leaderboardFinalEl) return;
+    try {
+        const data = await api('/api/leaderboard');
+        let html = '';
+        if (data.leaderboard && data.leaderboard.length > 0) {
+            html = '<ul class="list-group list-group-flush">';
+            data.leaderboard.forEach(player => {
+                html += `
+                    <li class="list-group-item d-flex justify-content-between align-items-center">
+                        <div class="d-flex align-items-center gap-3">
+                            <span class="fw-bold">${player.rank}.</span>
+                            <img src="${player.picture}" alt="${player.name}" width="32" height="32" class="rounded-circle">
+                            <span>${player.name}</span>
+                        </div>
+                        <span class="badge bg-warning text-dark rounded-pill">${player.score}</span>
+                    </li>
+                `;
+            });
+            html += '</ul>';
+        } else {
+            html = '<p class="text-center text-muted small mt-3">Ainda não há pontuações. Seja o primeiro!</p>';
+        }
+        if (leaderboardContentEl) leaderboardContentEl.innerHTML = html;
+        if (leaderboardFinalEl) leaderboardFinalEl.innerHTML = html;
+    } catch (err) {
+        console.error("Erro ao carregar leaderboard:", err);
+        const errorHtml = '<p class="text-danger text-center">Não foi possível carregar o placar.</p>';
+        if (leaderboardContentEl) leaderboardContentEl.innerHTML = errorHtml;
+        if (leaderboardFinalEl) leaderboardFinalEl.innerHTML = errorHtml;
+    }
+}
+
+/* ===== UI Init ===== */
 function initUI() {
     el = {
-        // Telas principais
         initialScreen: document.getElementById('initial-screen'),
         gameScreen: document.getElementById('game-screen'),
         gameOverScreen: document.getElementById('game-over-screen'),
-
-        // Botões
         btnIniciar: document.getElementById('btn-iniciar'),
         btnReiniciar: document.getElementById('btn-reiniciar'),
         btnPular: document.getElementById('btn-pular'),
         btnReportar: document.getElementById('btn-reportar'),
         btnProximaRodada: document.getElementById('btn-proxima-rodada'),
         btnEnviar: document.querySelector('#form-resposta button[type="submit"]'),
-
-        // Seções e Divs
         userSession: document.getElementById('user-session'),
         leaderboardContainer: document.getElementById('leaderboard-container'),
         leaderboardContent: document.getElementById('leaderboard-content'),
@@ -457,11 +407,9 @@ function initUI() {
         tentativasRestantes: document.getElementById('tentativas-restantes'),
         tempoTotal: document.getElementById('tempo-total'),
         duracaoFinal: document.getElementById('duracao-final'),
-        histList: document.getElementById('hist-list'), modalFimRodada: document.getElementById('modal-fim-rodada'),
-
+        histList: document.getElementById('hist-list'),
+        modalFimRodada: document.getElementById('modal-fim-rodada'),
         historySection: document.getElementById('history-section'),
-
-        // Elementos do Modal
         modalScoreWord: document.getElementById('modal-score-word'),
         modalScoreTime: document.getElementById('modal-score-time'),
         modalScoreBonus: document.getElementById('modal-score-bonus'),
@@ -479,20 +427,11 @@ function initUI() {
     el.btnReiniciar?.addEventListener('click', () => {
         el.gameOverScreen.style.display = 'none';
         el.initialScreen.style.display = 'block';
-        // As funções de checkUserStatus e renderLeaderboard já foram chamadas no fim do jogo,
-        // então a tela inicial já estará atualizada.
     });
-    el.btnPular?.addEventListener('click', onSkip);
+    el.btnPular?.addEventListener('click', (e) => { e.preventDefault(); onSkip(); });
     el.form?.addEventListener('submit', onSubmit);
     el.btnReportar?.addEventListener('click', onReport);
-
-    el.modalFimRodada?.addEventListener('click', (e) => {
-        // Garante que o clique não foi no botão de fechar ou de reportar
-        if (!e.target.closest('button')) {
-            nextRoundHandler();
-        }
-    });
-
+    el.modalFimRodada?.addEventListener('click', (e) => { if (!e.target.closest('button')) { nextRoundHandler(); } });
     el.btnProximaRodada?.addEventListener('click', nextRoundHandler);
 
     console.log('✅ UI inicializada');
@@ -502,49 +441,30 @@ document.addEventListener('DOMContentLoaded', () => {
     initUI();
     checkUserStatus();
     renderLeaderboard();
-    try {
-        (adsbygoogle = window.adsbygoogle || []).push({});
-    } catch (e) {
+    try { (adsbygoogle = window.adsbygoogle || []).push({}); } catch (e) {
         console.error("AdSense falhou ao carregar o anúncio inicial.", e);
     }
 });
 
-// Polyfill e helpers de zoom para iOS
+/* ===== iOS zoom helpers ===== */
 if (!HTMLFormElement.prototype.requestSubmit) {
     HTMLFormElement.prototype.requestSubmit = function (submitter) {
-        if (submitter) {
-            submitter.click();
-        } else {
-            const btn = this.querySelector('button[type="submit"]');
-            btn && btn.click();
-        }
+        if (submitter) submitter.click();
+        else { const btn = this.querySelector('button[type="submit"]'); btn && btn.click(); }
     };
 }
 let vp = document.querySelector('meta[name="viewport"]');
-if (!vp) {
-    vp = document.createElement('meta');
-    vp.name = 'viewport';
-    document.head.appendChild(vp);
-}
+if (!vp) { vp = document.createElement('meta'); vp.name = 'viewport'; document.head.appendChild(vp); }
 vp.setAttribute('content', 'width=device-width, initial-scale=1, viewport-fit=cover, maximum-scale=1, user-scalable=no');
 const ORIGINAL_VP = vp.getAttribute('content') || 'width=device-width, initial-scale=1';
-
 function lockZoom() {
     const isiOS = /iP(hone|od|ad)/.test(navigator.platform) || (navigator.userAgent.includes('Mac') && 'ontouchend' in document);
     if (!isiOS) return;
     const clean = ORIGINAL_VP.replace(/,\s*maximum-scale=[^,]+/, '').replace(/,\s*user-scalable=[^,]+/, '');
     vp.setAttribute('content', `${clean}, maximum-scale=1, user-scalable=no`);
 }
-
-function unlockZoom() {
-    vp.setAttribute('content', ORIGINAL_VP);
-}
-
-document.addEventListener('focusin', (e) => {
-    if (e.target.matches('input, textarea, select')) lockZoom();
-}, true);
-document.addEventListener('focusout', (e) => {
-    if (e.target.matches('input, textarea, select')) unlockZoom();
-}, true);
+function unlockZoom() { vp.setAttribute('content', ORIGINAL_VP); }
+document.addEventListener('focusin', (e) => { if (e.target.matches('input, textarea, select')) lockZoom(); }, true);
+document.addEventListener('focusout', (e) => { if (e.target.matches('input, textarea, select')) unlockZoom(); }, true);
 window.addEventListener('orientationchange', unlockZoom);
 window.addEventListener('pageshow', unlockZoom);

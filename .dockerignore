@@ -1,12 +1,11 @@
-# .dockerignore
-
 __pycache__/
 *.pyc
 *.pyo
 *.pyd
-.Python
-env/
-venv/
+.env
 .venv/
-.git
-.idea/
+venv/
+dist/
+build/
+node_modules/
+.git/

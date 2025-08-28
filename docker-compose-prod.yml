@@ -49,11 +49,11 @@ services:
     networks:
       - webnet
 
-  app:
+  antonyms_game:
     image: machwheel/antonyms_game:production
-    container_name: app
+    container_name: antonyms_game
     restart: unless-stopped
-    command: ["uvicorn", "app:app", "--host", "0.0.0.0", "--port", "3000"]
+    command: ["uvicorn", "antonyms_game:antonyms_game", "--host", "0.0.0.0", "--port", "3000"]
     depends_on:
       - redis
     labels:
@@ -62,7 +62,7 @@ services:
       - "traefik.docker.network=webnet"
 
       # Single router for HTTPS traffic on both www and non-www domains
-      - "traefik.http.routers.app-secure.rule=Host(`${DOMAIN_NAME}`) || Host(`www.${DOMAIN_NAME}`)"
+      - "traefik.http.routers.app-secure.rule=Host(`${ANTONYMS_DOMAIN}`) || Host(`www.${ANTONYMS_DOMAIN}`)"
       - "traefik.http.routers.app-secure.entrypoints=websecure"
       - "traefik.http.routers.app-secure.service=app-service"
       - "traefik.http.routers.app-secure.tls.certresolver=letsencrypt"
@@ -74,6 +74,29 @@ services:
 
       # Define the application service for Traefik
       - "traefik.http.services.app-service.loadbalancer.server.port=3000"
+    networks:
+      - webnet
+
+  synonyms_game:
+    image: machwheel/synonyms_game:production
+    container_name: synonyms_game
+    restart: unless-stopped
+    command: ["uvicorn", "synonyms_game:synonyms_game", "--host", "0.0.0.0", "--port", "3069"]
+    depends_on:
+      - redis
+    labels:
+      - "com.centurylinklabs.watchtower.enable=true"
+      - "traefik.enable=true"
+      - "traefik.docker.network=webnet"
+
+      # Single router for HTTPS traffic on both www and non-www domains
+      - "traefik.http.routers.app-secure.rule=Host(`${SYNONYMS_DOMAIN}`)"
+      - "traefik.http.routers.app-secure.entrypoints=websecure"
+      - "traefik.http.routers.app-secure.service=app-service"
+      - "traefik.http.routers.app-secure.tls.certresolver=letsencrypt"
+
+      # Define the application service for Traefik
+      - "traefik.http.services.app-service.loadbalancer.server.port=3069"
     networks:
       - webnet
 

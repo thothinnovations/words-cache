@@ -1,16 +1,21 @@
-# Use the official Python 3.12.0 slim image as a parent image
-FROM python:3.12.0-slim
+# Dockerfile
+FROM python:3.12-slim
 
-# Set the working directory in the container
+ENV PYTHONDONTWRITEBYTECODE=1 \
+    PYTHONUNBUFFERED=1 \
+    PIP_NO_CACHE_DIR=1
+
 WORKDIR /app
 
-# Copy the requirements file into the container at /app
+# dependências do sistema (opcional, mas boas pra debug/certificados)
+RUN apt-get update && apt-get install -y --no-install-recommends \
+    ca-certificates curl && rm -rf /var/lib/apt/lists/*
+
 COPY requirements.txt .
+RUN pip install -r requirements.txt
 
-# Install any needed packages specified in requirements.txt
-# --no-cache-dir: Disables the cache, which reduces the image size.
-# --trusted-host pypi.python.org: Can help avoid SSL issues in some network environments.
-RUN pip install --no-cache-dir --trusted-host pypi.python.org -r requirements.txt
-
-# Copy the rest of the application code into the container at /app
+# copia TODO o projeto (inclui templates/ e static/)
 COPY . .
+
+# as portas que vamos expor nos serviços
+EXPOSE 8000 8001

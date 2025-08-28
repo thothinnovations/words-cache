@@ -87,7 +87,7 @@ docker-compose down
 [cite_start]├── .dockerignore       # Specifies files to exclude from the Docker build context [cite: 1]
 [cite_start]├── .env                # Environment variables for the application [cite: 2]
 ├── .gitignore          # Specifies files for Git to ignore
-[cite_start]├── client.py           # Contains the AntonymsContextDb class for Redis interaction [cite: 3]
+[cite_start]├── client.py           # Contains the GameContextDb class for Redis interaction [cite: 3]
 [cite_start]├── configuration.py    # Logic for creating the RediSearch index [cite: 4]
 [cite_start]├── docker-compose.yml  # Defines and orchestrates the app and redis services [cite: 5]
 [cite_start]├── Dockerfile          # Defines the Python application's Docker image [cite: 6]

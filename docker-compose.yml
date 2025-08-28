@@ -1,39 +1,53 @@
-version: '3.8'
-
 services:
-  app:
-    build: .
-    restart: unless-stopped
-    ports:
-      - "3000:3000"
-    command: ["uvicorn", "app:app", "--host", "0.0.0.0", "--port", "3000", "--proxy-headers"]
-    depends_on:
-      - redis
-    networks:
-      - app-network
-    env_file:
-      - .env
-
   redis:
-    image: redis/redis-stack:latest
-    restart: unless-stopped
-    command: ["redis-stack-server", "--save", "60", "1", "--appendonly", "no"]
-    volumes:
-      - redis-data:/var/lib/redis-stack
+    image: redis/redis-stack-server:latest
+    container_name: words-redis
     ports:
-      - "127.0.0.1:6379:6379"
-      - "127.0.0.1:8001:8001"
-    networks:
-      - app-network
+      - "6379:6379"
+      - "8001:8001"
+
+    volumes:
+      - redis-data:/data
+    command: redis-stack-server --save 30 1
     healthcheck:
       test: ["CMD", "redis-cli", "ping"]
-      interval: 1s
-      timeout: 3s
+      interval: 3s
+      timeout: 2s
       retries: 30
+    stop_grace_period: 30s
 
-networks:
-  app-network:
-    driver: bridge
+  antonyms:
+    build: .
+    container_name: words-antonyms
+    command: uvicorn antonyms_game:app --host 0.0.0.0 --port 8001
+    environment:
+      # use seu .env para esses valores (compose lê .env automaticamente)
+      SECRET_KEY: ${SECRET_KEY}
+      REDIS_ENDPOINT: ${REDIS_ENDPOINT:-redis://redis:6379/0}
+    volumes:
+      - .:/app
+    ports:
+      - "8002:8001"
+    depends_on:
+      redis:
+        condition: service_healthy
+    restart: unless-stopped
+
+  synonyms:
+    build: .
+    container_name: words-synonyms
+    command: uvicorn synonyms_game:app --host 0.0.0.0 --port 3000
+    environment:
+      SECRET_KEY: ${SECRET_KEY}
+      REDIS_ENDPOINT: ${REDIS_ENDPOINT:-redis://redis:6379/0}
+    volumes:
+      - .:/app
+    ports:
+      - "3000:3000"
+    depends_on:
+      redis:
+        condition: service_healthy
+    restart: unless-stopped
 
 volumes:
   redis-data:
