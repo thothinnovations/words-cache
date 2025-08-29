@@ -90,13 +90,13 @@ services:
       - "traefik.docker.network=webnet"
 
       # Single router for HTTPS traffic on both www and non-www domains
-      - "traefik.http.routers.app-secure.rule=Host(`${SYNONYMS_DOMAIN}`)"
-      - "traefik.http.routers.app-secure.entrypoints=websecure"
-      - "traefik.http.routers.app-secure.service=app-service"
-      - "traefik.http.routers.app-secure.tls.certresolver=letsencrypt"
+      - "traefik.http.routers.app-securerr.rule=Host(`${SYNONYMS_DOMAIN}`)"
+      - "traefik.http.routers.app-securerr.entrypoints=websecure"
+      - "traefik.http.routers.app-securerr.service=app-servicerr"
+      - "traefik.http.routers.app-securerr.tls.certresolver=letsencrypt"
 
       # Define the application service for Traefik
-      - "traefik.http.services.app-service.loadbalancer.server.port=3069"
+      - "traefik.http.services.app-servicerr.loadbalancer.server.port=3069"
     networks:
       - webnet
 
