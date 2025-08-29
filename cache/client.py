@@ -1,9 +1,11 @@
+import logging
 import os
-import re
 from typing import Optional, List
+
 from dotenv import load_dotenv
 from redis import asyncio as redis
 from redis.commands.json.path import Path as JsonPath
+
 from .models import new_game_context
 
 load_dotenv()
@@ -125,3 +127,31 @@ class GameContextDb:
             if isinstance(v, dict):
                 out.append(v)
         return out
+
+    async def list_available_words(self) -> List[str]:
+        """Lista todas as main_word distintas usando FT.AGGREGATE."""
+        redis = self.redis
+        try:
+            resp = await redis.execute_command(
+                "FT.AGGREGATE",
+                self.index_name,
+                "*",
+                "GROUPBY", "1", "@main_word",
+                "REDUCE", "COUNT", "0", "AS", "count",
+            )
+            palavras: List[str] = []
+            if isinstance(resp, (list, tuple)) and len(resp) >= 1:
+                for row in resp[1:]:
+                    d = {}
+                    for i in range(0, len(row), 2):
+                        k = row[i];
+                        v = row[i + 1] if i + 1 < len(row) else None
+                        if isinstance(k, (bytes, bytearray)): k = k.decode()
+                        if isinstance(v, (bytes, bytearray)): v = v.decode()
+                        d[k] = v
+                    mw = d.get("main_word")
+                    if mw: palavras.append(mw)
+            return palavras
+        except Exception as e:
+            logging.error(f"Falha ao listar palavras via FT.AGGREGATE: {e}")
+            return []

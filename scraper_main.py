@@ -6,6 +6,14 @@ from cache.client import GameContextDb
 from cache.configuration import create_antonyms_context_index, set_notify_KEA
 from scraper.functions import scrape_antonyms_find
 
+
+async def start_db() -> GameContextDb:
+    logging.info(f"Starting server setup for GAME_MODE='{GAME_MODE}'...")
+    db = GameContextDb(game_mode=GAME_MODE)
+    await create_game_context_index(db, reset=False)
+    logging.info("Server setup complete.")
+    return db
+
 logging.basicConfig(level=logging.INFO, format='%(asctime)s - %(levelname)s - %(message)s')
 
 

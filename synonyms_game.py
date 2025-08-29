@@ -20,7 +20,7 @@ from uvicorn.middleware.proxy_headers import ProxyHeadersMiddleware
 from cache.client import GameContextDb
 from cache.configuration import create_game_context_index
 from cache.helpers import calcular_pontos_palavra_pa, calcular_pontos_tempo
-from aux import listar_palavras_disponiveis
+
 
 logging.basicConfig(level=logging.INFO, format="%(asctime)s - %(levelname)s - %(message)s")
 
@@ -132,7 +132,7 @@ async def startup_event():
         logging.error(f"Erro ao carregar reported ids: {e}")
 
     # Mantém a MESMA referência de lista ([:]!) para quem usa dicionário externamente
-    todas = await listar_palavras_disponiveis(db)
+    todas = await db.list_available_words()
     banidas = set()
     for cid in reported_context_ids:
         ctx = await db.get_context(cid)
