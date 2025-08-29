@@ -81,7 +81,7 @@ def contexto_publico(ctx: dict | None) -> dict:
 app = FastAPI(title="Synonyms Game")
 app.mount("/static", StaticFiles(directory="static"), name="static")
 templates = Jinja2Templates(directory="templates")
-config = Config(".env")
+config = Config()
 
 app.add_middleware(SessionMiddleware, secret_key=config("SECRET_KEY", default="changeme"), same_site="lax")
 app.add_middleware(ProxyHeadersMiddleware, trusted_hosts="*")

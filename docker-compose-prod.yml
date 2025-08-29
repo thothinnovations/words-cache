@@ -53,6 +53,8 @@ services:
     image: machwheel/antonyms_game:production
     container_name: antonyms_game
     restart: unless-stopped
+    env_file:
+      - .env
     command: ["uvicorn", "antonyms_game:app", "--host", "0.0.0.0", "--port", "3000"]
     depends_on:
       - redis

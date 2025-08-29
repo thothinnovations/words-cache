@@ -54,7 +54,7 @@ def bonus_tentativa(tentativas_usadas_nesta_rodada: int) -> int:
 app = FastAPI(title="Antonyms Game")
 app.mount("/static", StaticFiles(directory="static"), name="static")
 templates = Jinja2Templates(directory="templates")
-config = Config(".env")
+config = Config()
 app.add_middleware(SessionMiddleware, secret_key=config("SECRET_KEY"))
 app.add_middleware(ProxyHeadersMiddleware, trusted_hosts="*")
 
