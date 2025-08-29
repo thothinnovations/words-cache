@@ -16,6 +16,3 @@ RUN pip install -r requirements.txt
 
 # copia TODO o projeto (inclui templates/ e static/)
 COPY . .
-
-# as portas que vamos expor nos serviços
-EXPOSE 8000 8001

@@ -3,19 +3,19 @@ import os
 import random
 import re
 import time
-import unicodedata
 from typing import Optional, List
 
+import unicodedata
+from authlib.integrations.starlette_client import OAuth
 from fastapi import FastAPI, Request, HTTPException
 from fastapi.responses import HTMLResponse
 from fastapi.staticfiles import StaticFiles
 from fastapi.templating import Jinja2Templates
+from pydantic import BaseModel
 from starlette.config import Config
 from starlette.middleware.sessions import SessionMiddleware
 from starlette.responses import RedirectResponse
 from uvicorn.middleware.proxy_headers import ProxyHeadersMiddleware
-from authlib.integrations.starlette_client import OAuth
-from pydantic import BaseModel
 
 from cache.client import GameContextDb
 from cache.configuration import create_game_context_index
@@ -27,7 +27,7 @@ logging.basicConfig(level=logging.INFO, format="%(asctime)s - %(levelname)s - %(
 # =============================
 # Constantes
 # =============================
-GAME = "synonyms"
+GAME = os.getenv("GAME", "antonyms")
 LB_KEY = f"leaderboard:{GAME}:global"
 REVIEW_KEY_REDIS = "game:Sreview_list"
 

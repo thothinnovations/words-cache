@@ -4,11 +4,9 @@ import random
 import re
 import time
 from typing import Optional, List
-from urllib.parse import urlencode
 
-from authlib.integrations.starlette_client import OAuth
-from starlette.responses import RedirectResponse
 import unicodedata
+from authlib.integrations.starlette_client import OAuth
 from fastapi import FastAPI, Request, HTTPException
 from fastapi.responses import HTMLResponse
 from fastapi.staticfiles import StaticFiles
