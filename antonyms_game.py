@@ -19,7 +19,7 @@ from uvicorn.middleware.proxy_headers import ProxyHeadersMiddleware
 from cache.client import GameContextDb
 from cache.configuration import create_game_context_index
 from cache.helpers import calcular_pontos_palavra_pa, calcular_pontos_tempo
-from main import listar_palavras_disponiveis
+from aux import listar_palavras_disponiveis
 
 logging.basicConfig(level=logging.INFO, format="%(asctime)s - %(levelname)s - %(message)s")
 
