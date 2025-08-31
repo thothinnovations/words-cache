@@ -1,11 +1,9 @@
 import logging
 import os
 import random
-import re
 import time
 from typing import Optional, List
 
-import unicodedata
 from authlib.integrations.starlette_client import OAuth
 from fastapi import FastAPI, Request, HTTPException
 from fastapi.responses import HTMLResponse
@@ -16,9 +14,12 @@ from starlette.config import Config
 from starlette.middleware.sessions import SessionMiddleware
 from uvicorn.middleware.proxy_headers import ProxyHeadersMiddleware
 
-from cache.client import GameContextDb
+from cache import GameContextDb
 from cache.configuration import create_game_context_index
-from cache.helpers import calcular_pontos_palavra_pa, calcular_pontos_tempo
+from game_engine.contexts import get_contexto_da_rodada, ctx_valido
+from game_engine.leaderboard import get_leaderboard_data
+from game_engine.sanitizers import norm
+from game_engine.logic import calcular_pontos_tempo, calcular_pontos_palavra_pa, bonus_tentativa
 
 logging.basicConfig(level=logging.INFO, format="%(asctime)s - %(levelname)s - %(message)s")
 
@@ -31,20 +32,6 @@ REVIEW_KEY_REDIS = "game:review_list"
 
 GAME = os.getenv("GAME", "antonyms")
 LB_KEY = f"leaderboard:{GAME}:global"
-
-
-
-def _norm(s: str) -> str:
-    s = s or ""
-    s = unicodedata.normalize("NFD", s).encode("ascii", "ignore").decode().lower()
-    s = re.sub(r"[^a-z0-9\s]+", " ", s)   # remove pontuação
-    s = re.sub(r"\s+", " ", s).strip()    # colapsa espaços
-    return s
-
-def bonus_tentativa(tentativas_usadas_nesta_rodada: int) -> int:
-    bonuses = [500, 375, 250, 125, 0]
-    idx = tentativas_usadas_nesta_rodada - 1
-    return bonuses[idx] if 0 <= idx < len(bonuses) else 0
 
 
 # =========================
@@ -82,27 +69,19 @@ oauth.register(
     client_kwargs={"scope": "openid email profile"},
 )
 
-def contexto_publico(ctx: dict | None) -> dict:
-    ctx = ctx or {}
-    return {
-        "antonyms_context_id": ctx.get("antonyms_context_id") or ctx.get("id"),
-        "context_number": ctx.get("context_number"),
-        "context_tip": ctx.get("context_tip") or "—",
-    }
 
 
 @app.on_event("startup")
 async def startup_event():
     global db, dicionario, reported_context_ids
-    db = GameContextDb(game_mode="antonyms")
+    db = GameContextDb(game_mode=GAME)
     try:
         await create_game_context_index(db, reset=False)
     except Exception as e:
         logging.error(f"Failed to set up Redis index: {e}")
 
     try:
-        reported_ids_from_redis = await db.redis.smembers(REVIEW_KEY_REDIS)
-        reported_context_ids = {int(x) for x in reported_ids_from_redis}
+        reported_context_ids = {int(x) for x in await db.redis.smembers(REVIEW_KEY_REDIS)}
     except Exception as e:
         logging.error(f"Erro ao carregar lista de revisão: {e}")
 
@@ -112,7 +91,7 @@ async def startup_event():
         ctx = await db.get_context(context_id)
         if ctx and ctx.get("main_word"):
             palavras_reportadas.add(ctx["main_word"])
-    dicionario = [p for p in dicionario_completo if p not in palavras_reportadas]
+    dicionario[:] = [p for p in dicionario_completo if p not in palavras_reportadas]
     logging.info(f"{len(dicionario)} palavras disponíveis para o jogo (antonyms).")
 
 
@@ -124,58 +103,84 @@ async def home(request: Request):
 
 @app.post("/iniciar_partida")
 async def iniciar_partida():
-    global estado_do_jogo, db, dicionario, reported_context_ids
-    if db is None:
+    """
+    VERSÃO CORRIGIDA E ROBUSTA (baseada na lógica dos sinônimos)
+    - Ignora filtro por palavra e monta as 12 rodadas direto de um pool global.
+    - Garante contextos válidos e remove reportados.
+    - Tenta priorizar palavras distintas; se faltar, repete palavra para garantir o início do jogo.
+    """
+    global estado_do_jogo, db, reported_context_ids
+    if not db:
         raise HTTPException(status_code=500, detail="DB não inicializado.")
 
-    palavras_usadas = set()
-    rodadas_geradas = []
-    num_rodadas = 12
-    candidatas = random.sample(dicionario, len(dicionario)) if dicionario else []
-    while len(rodadas_geradas) < num_rodadas and candidatas:
-        palavra = candidatas.pop()
-        if palavra in palavras_usadas:
+    NUM = 12
+
+    pool = await db.list_contexts(limit=90000)
+
+    pool = [c for c in pool if ctx_valido(c, reported_context_ids)]
+    if not pool:
+        raise HTTPException(status_code=500, detail="Base de contextos vazia (contate o admin).")
+
+    by_word: dict[str, list] = {}
+    for c in pool:
+        w = (c.get("main_word") or "").strip()
+        if not w:
             continue
-        todos_contextos = await db.list_contexts(main_word=palavra)
-        if not todos_contextos:
+        by_word.setdefault(w, []).append(c)
+
+    # 3. FASE 1: Tenta gerar rodadas com palavras únicas
+    palavras_disponiveis = list(by_word.keys())
+    random.shuffle(palavras_disponiveis)
+
+    rodadas: List[dict] = []
+    for palavra in palavras_disponiveis:
+        if len(rodadas) >= NUM:
+            break
+
+        contextos_da_palavra = by_word[palavra]
+        if not contextos_da_palavra:
             continue
-        contextos_validos = [
-            ctx for ctx in todos_contextos
-            if (ctx.get("antonyms_context_id") or ctx.get("id")) not in reported_context_ids
-        ]
-        if not contextos_validos:
-            continue
-        palavras_usadas.add(palavra)
-        rodadas_geradas.append({
+
+        rodadas.append({
             "palavra_principal": palavra,
-            "contextos": contextos_validos,
-            "rodada_numero": len(rodadas_geradas) + 1
+            "contextos": contextos_da_palavra,
+            "rodada_numero": len(rodadas) + 1
         })
 
-    if len(rodadas_geradas) < num_rodadas:
-        raise HTTPException(status_code=500, detail="Não foi possível gerar palavras suficientes para a partida.")
+    # 4. FASE 2 (Fallback): Se ainda faltarem rodadas, completa com o que tiver, permitindo repetir palavras
+    if len(rodadas) < NUM:
+        random.shuffle(pool)
+        while len(rodadas) < NUM and pool:
+            c = pool.pop()
+            w = (c.get("main_word") or "—").strip() or "—"
+            rodadas.append({
+                "palavra_principal": w,
+                "contextos": [c],
+                "rodada_numero": len(rodadas) + 1
+            })
 
-    rodada_atual_data = rodadas_geradas[0]
-    contexto_escolhido = random.choice(rodada_atual_data["contextos"])
-    estado_do_jogo = {
+    # Monta o estado do jogo e retorna a primeira rodada
+    contexto_inicial = random.choice(rodadas[0]["contextos"])
+    estado_do_jogo.update({
         "partida_em_andamento": True,
         "rodada_atual": 1,
-        "rodadas": rodadas_geradas,
+        "rodadas": rodadas,
         "pontuacao_total": 0,
         "tempo_inicio_rodada": time.time(),
-        "contexto_corrente": contexto_escolhido,
+        "contexto_corrente": contexto_inicial,
         "rodadas_acertadas": 0,
         "tentativas_usadas": 0,
         "max_tentativas": 5,
-    }
+    })
+
     return {
         "status": "sucesso",
-        "rodada": estado_do_jogo["rodada_atual"],
-        "palavra_principal": rodada_atual_data["palavra_principal"],
-        "contexto_da_rodada": contexto_publico(contexto_escolhido),
-        "pontuacao_total": estado_do_jogo["pontuacao_total"],
-        "rodadas_acertadas": estado_do_jogo["rodadas_acertadas"],
-        "tentativas_restantes": estado_do_jogo["max_tentativas"],
+        "rodada": 1,
+        "palavra_principal": rodadas[0]["palavra_principal"],
+        "contexto_da_rodada": get_contexto_da_rodada(contexto_inicial),
+        "pontuacao_total": 0,
+        "rodadas_acertadas": 0,
+        "tentativas_restantes": 5,
     }
 
 
@@ -186,30 +191,25 @@ async def _salvar_pontuacao_no_leaderboard(request: Request, pontuacao_final: in
     if not user:
         return
     user_id = f"google:{user['sub']}"
-    leaderboard_key = "leaderboard:global"
-    old = await db.redis.zscore(leaderboard_key, user_id)
+    old = await db.redis.zscore(LB_KEY, user_id)
     if old is None or pontuacao_final > old:
-        await db.redis.zadd(leaderboard_key, {user_id: pontuacao_final})
+        await db.redis.zadd(LB_KEY, {user_id: pontuacao_final})
+        await db.redis.hset(f"user:{user_id}", mapping={
+            "name": user.get("name") or "",
+            "picture": user.get("picture") or "",
+        })
 
 
 @app.get("/api/leaderboard")
 async def get_leaderboard():
     if not db:
         raise HTTPException(status_code=500, detail="DB não inicializado.")
-    leaderboard_key = "leaderboard:global"
-    top_users_raw = await db.redis.zrevrange(leaderboard_key, 0, 9, withscores=True)
-    leaderboard = []
-    rank = 1
-    for user_id_str, score in top_users_raw:
-        profile = await db.redis.hgetall(f"user:{user_id_str}")
-        if profile:
-            leaderboard.append({
-                "rank": rank, "name": profile.get("name", "Jogador Anônimo"),
-                "picture": profile.get("picture", ""), "score": int(score)
-            })
-            rank += 1
-    return {"leaderboard": leaderboard}
 
+    leaderboard_key =f'leaderboard:${GAME}'
+
+    leaderboard_data = await get_leaderboard_data(db, leaderboard_key, limit=10)
+
+    return {"leaderboard": leaderboard_data}
 
 @app.get("/contexto/{context_id}")
 async def get_contexto(context_id: int):
@@ -225,13 +225,9 @@ async def get_contexto(context_id: int):
 async def reportar(payload: ReportPayload):
     if not db:
         raise HTTPException(status_code=500, detail="DB não inicializado.")
-    cid = payload.context_id
-    if not isinstance(cid, int) or cid <= 0:
-        raise HTTPException(status_code=400, detail="ID de contexto inválido.")
-    await db.redis.sadd(REVIEW_KEY_REDIS, str(cid))
-    reported_context_ids.add(cid)
-    return {"status": "sucesso", "message": f"Contexto {cid} reportado."}
-
+    await db.redis.sadd(REVIEW_KEY_REDIS, str(payload.context_id))
+    reported_context_ids.add(payload.context_id)
+    return {"status": "ok"}
 
 @app.post("/submeter_resposta")
 async def submeter_resposta(request: Request, resposta: dict):
@@ -247,15 +243,15 @@ async def submeter_resposta(request: Request, resposta: dict):
 
     ctx = estado_do_jogo["contexto_corrente"] or {}
     answers = [a for a in (ctx.get("related_words") or []) if isinstance(a, str)]
-    norm_answers = [_norm(a) for a in answers]
-    norm_player = _norm(palavra)
+    norm_answers = [norm(a) for a in answers]
+    norm_player_word = norm(palavra)
 
-    acertou = norm_player in norm_answers and norm_player != ""
+    acertou = norm_player_word in norm_answers and norm_player_word != ""
     pontos_palavra = pontos_tempo = pontos_bonus = 0
 
     if acertou:
-        pos = norm_answers.index(norm_player)
-        pontos_palavra = calcular_pontos_palavra_pa(pos, len(norm_answers))
+        position = norm_answers.index(norm_player_word)
+        pontos_palavra = calcular_pontos_palavra_pa(position, len(norm_answers))
         pontos_tempo = calcular_pontos_tempo(tempo)
         pontos_bonus = bonus_tentativa(tentativas_usadas)
         pontuacao_rodada = pontos_palavra + pontos_tempo + pontos_bonus
@@ -263,13 +259,13 @@ async def submeter_resposta(request: Request, resposta: dict):
 
         resp = await _avancar_para_proxima_rodada(
             request, pontuacao_rodada, True,
-            pontos_palavra, pontos_tempo, pontos_bonus, resposta_correta=answers[pos]
+            pontos_palavra, pontos_tempo, pontos_bonus,
+            resposta_correta=answers[position] if answers else ""
         )
         resp["mostrar_intermediaria"] = True
         resp["status_frontend"] = "fim_rodada"
         return resp
 
-    # Se ainda tem tentativa, permanece na mesma rodada
     if restantes > 0:
         return {"status": "mesma_rodada", "tentativas_restantes": restantes}
 
@@ -316,7 +312,7 @@ async def _avancar_para_proxima_rodada(
         "status": "proxima_rodada",
         "rodada": proximo_idx + 1,
         "palavra_principal": rodada_data_proxima["palavra_principal"],
-        "contexto_da_rodada": contexto_publico(contexto_escolhido),
+        "contexto_da_rodada": get_contexto_da_rodada(contexto_escolhido),
         "tentativas_restantes": estado_do_jogo["max_tentativas"],
     })
 
@@ -344,7 +340,6 @@ async def pular(request: Request):
         pontos_bonus=0,
         resposta_correta=resposta
     )
-    # dica de compatibilidade com o front:
     payload["mostrar_intermediaria"] = True
     payload["status_frontend"] = "fim_rodada"
     return payload
@@ -390,7 +385,6 @@ async def auth_google(request: Request):
     except Exception:
         pass
 
-    # fecha popup e recarrega aba mãe (ou volta pra / como fallback)
     return HTMLResponse("""
         <!doctype html><html><body>
         <script>
@@ -413,3 +407,4 @@ async def auth_google(request: Request):
 async def logout(request: Request):
     request.session.pop("user", None)
     return {"status": "ok"}
+

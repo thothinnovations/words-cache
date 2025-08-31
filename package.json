@@ -1,0 +1,23 @@
+{
+  "name": "words-cache",
+  "version": "1.0.0",
+  "description": "This project is a Python application that provides a caching service for \"antonyms contexts\". It uses Redis Stack as a high-performance JSON document store, with indexing and search capabilities provided by RediSearch. The entire application is containerized using Docker for consistent and reproducible deployment.",
+  "main": "index.js",
+  "scripts": {
+    "test": "echo \"Error: no test specified\" && exit 1"
+  },
+  "repository": {
+    "type": "git",
+    "url": "git+https://github.com/thothinnovations/words-cache.git"
+  },
+  "keywords": [],
+  "author": "",
+  "license": "ISC",
+  "bugs": {
+    "url": "https://github.com/thothinnovations/words-cache/issues"
+  },
+  "homepage": "https://github.com/thothinnovations/words-cache#readme",
+  "devDependencies": {
+    "cypress": "^15.0.0"
+  }
+}

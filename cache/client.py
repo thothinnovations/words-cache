@@ -2,13 +2,10 @@ import logging
 import os
 from typing import Optional, List
 
-from dotenv import load_dotenv
 from redis import asyncio as redis
 from redis.commands.json.path import Path as JsonPath
 
 from .models import new_game_context
-
-load_dotenv()
 
 
 class GameContextDb:
@@ -22,11 +19,15 @@ class GameContextDb:
     """
 
     def __init__(self, game_mode: str):
-        if game_mode not in {"antonyms", "synonyms"}:
+        if game_mode == 'ant':
+            self.game_mode = "antonyms"
+            self.prefix = "antonyms_context"
+        elif game_mode == 'syn':
+            self.game_mode = "synonyms"
+            self.prefix = "synonyms"
+        else:
             raise ValueError("game_mode precisa ser 'antonyms' ou 'synonyms'")
-        self.game_mode = game_mode
 
-        self.prefix = "antonyms_context" if game_mode == "antonyms" else "synonyms"
         self.index_name = f"idx:{self.prefix}"
         self.id_counter_key = f"{self.prefix}:id_counter"
 
@@ -130,9 +131,8 @@ class GameContextDb:
 
     async def list_available_words(self) -> List[str]:
         """Lista todas as main_word distintas usando FT.AGGREGATE."""
-        redis = self.redis
         try:
-            resp = await redis.execute_command(
+            resp = await self.redis.execute_command(
                 "FT.AGGREGATE",
                 self.index_name,
                 "*",
@@ -144,7 +144,7 @@ class GameContextDb:
                 for row in resp[1:]:
                     d = {}
                     for i in range(0, len(row), 2):
-                        k = row[i];
+                        k = row[i]
                         v = row[i + 1] if i + 1 < len(row) else None
                         if isinstance(k, (bytes, bytearray)): k = k.decode()
                         if isinstance(v, (bytes, bytearray)): v = v.decode()

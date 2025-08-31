@@ -11,3 +11,6 @@ httpx
 Authlib
 openai
 itsdangerous
+
+pydantic
+starlette

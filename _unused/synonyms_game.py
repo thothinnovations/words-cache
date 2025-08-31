@@ -1,13 +1,10 @@
 import logging
 import os
 import random
-import re
 import time
-from typing import Optional, List
+from typing import List
 
-import unicodedata
-from authlib.integrations.starlette_client import OAuth
-from fastapi import FastAPI, Request, HTTPException
+from fastapi import Request, HTTPException
 from fastapi.responses import HTMLResponse
 from fastapi.staticfiles import StaticFiles
 from fastapi.templating import Jinja2Templates
@@ -17,68 +14,27 @@ from starlette.middleware.sessions import SessionMiddleware
 from starlette.responses import RedirectResponse
 from uvicorn.middleware.proxy_headers import ProxyHeadersMiddleware
 
+import game_engine.authentication
 from cache.client import GameContextDb
 from cache.configuration import create_game_context_index
-from cache.helpers import calcular_pontos_palavra_pa, calcular_pontos_tempo
-
+from game_engine.authentication import app, oauth, db
+from game_engine.contexts import ctx_valido, get_contexto_da_rodada
+from game_engine.leaderboard import get_leaderboard_data
+from game_engine.sanitizers import norm
+from game_engine.logic import calcular_pontos_tempo, calcular_pontos_palavra_pa, bonus_tentativa
 
 logging.basicConfig(level=logging.INFO, format="%(asctime)s - %(levelname)s - %(message)s")
 
 # =============================
 # Constantes
 # =============================
-GAME = os.getenv("GAME", "antonyms")
+GAME = os.getenv("GAME", "synonyms")
 LB_KEY = f"leaderboard:{GAME}:global"
 REVIEW_KEY_REDIS = "game:Sreview_list"
 
 # =============================
-# Helpers
-# =============================
-def _norm(s: str) -> str:
-    s = s or ""
-    s = unicodedata.normalize("NFD", s).encode("ascii", "ignore").decode().lower()
-    s = re.sub(r"[^a-z0-9\s]+", " ", s)
-    s = re.sub(r"\s+", " ", s).strip()
-    return s
-
-def bonus_tentativa(tentativas_usadas: int) -> int:
-    bonuses = [500, 375, 250, 125, 0]
-    idx = tentativas_usadas - 1
-    return bonuses[idx] if 0 <= idx < len(bonuses) else 0
-
-def _ctx_id(ctx: dict) -> Optional[int]:
-    v = ctx.get("synonyms_context_id") or ctx.get("id")
-    try:
-        return int(v) if v is not None else None
-    except Exception:
-        return None
-
-def _ctx_valido(ctx: dict, reported_context_ids: set) -> bool:
-    if not isinstance(ctx, dict):
-        return False
-    cid = _ctx_id(ctx)
-    if not cid or cid in reported_context_ids:
-        return False
-    mw = ctx.get("main_word")
-    if not isinstance(mw, str) or not mw.strip():
-        return False
-    rel = ctx.get("related_words") or []
-    if not isinstance(rel, list) or not any(isinstance(x, str) and x.strip() for x in rel):
-        return False
-    return True
-
-def contexto_publico(ctx: dict | None) -> dict:
-    ctx = ctx or {}
-    return {
-        "synonyms_context_id": ctx.get("synonyms_context_id") or ctx.get("id"),
-        "context_number": ctx.get("context_number"),
-        "context_tip": ctx.get("context_tip") or "—",
-    }
-
-# =============================
 # App
 # =============================
-app = FastAPI(title="Synonyms Game")
 app.mount("/static", StaticFiles(directory="static"), name="static")
 templates = Jinja2Templates(directory="templates")
 config = Config()
@@ -86,7 +42,6 @@ config = Config()
 app.add_middleware(SessionMiddleware, secret_key=config("SECRET_KEY", default="changeme"), same_site="lax")
 app.add_middleware(ProxyHeadersMiddleware, trusted_hosts="*")
 
-oauth = OAuth()
 oauth.register(
     name="google",
     server_metadata_url="https://accounts.google.com/.well-known/openid-configuration",
@@ -95,7 +50,6 @@ oauth.register(
     client_kwargs={"scope": "openid email profile"},
 )
 
-db: Optional[GameContextDb] = None
 dicionario: List[str] = []
 reported_context_ids = set()
 
@@ -119,27 +73,27 @@ class ReportPayload(BaseModel):
 # =============================
 @app.on_event("startup")
 async def startup_event():
-    global db, dicionario, reported_context_ids
-    db = GameContextDb(game_mode=GAME)
+    global dicionario, reported_context_ids
+    game_engine.authentication.db = GameContextDb(game_mode=GAME)
     try:
-        await create_game_context_index(db, reset=False)
+        await create_game_context_index(game_engine.authentication.db, reset=False)
     except Exception as e:
         logging.error(f"Erro criando índice Redis: {e}")
 
     try:
-        reported_context_ids = {int(x) for x in await db.redis.smembers(REVIEW_KEY_REDIS)}
+        reported_context_ids = {int(x) for x in await game_engine.authentication.db.redis.smembers(REVIEW_KEY_REDIS)}
     except Exception as e:
         logging.error(f"Erro ao carregar reported ids: {e}")
 
-    # Mantém a MESMA referência de lista ([:]!) para quem usa dicionário externamente
-    todas = await db.list_available_words()
-    banidas = set()
-    for cid in reported_context_ids:
-        ctx = await db.get_context(cid)
+    dicionario_completo = await game_engine.authentication.db.list_available_words()
+    palavras_reportadas = set()
+    for context_id in reported_context_ids:
+        ctx = await game_engine.authentication.db.get_context(context_id)
         if ctx and ctx.get("main_word"):
-            banidas.add(ctx["main_word"])
-    dicionario[:] = [p for p in todas if p not in banidas]
-    logging.info(f"{len(dicionario)} palavras carregadas para {GAME}.")
+            palavras_reportadas.add(ctx["main_word"])
+    dicionario[:] = [p for p in dicionario_completo if p not in palavras_reportadas]
+    logging.info(f"{len(dicionario)} palavras disponíveis para o jogo (antonyms).")
+
 
 # =============================
 # Rotas do jogo
@@ -158,13 +112,12 @@ async def iniciar_partida():
 
     NUM = 12
 
-    # Pool grande de contextos do Redis
-    pool = await db.list_contexts(limit=8000)
-    pool = [c for c in pool if _ctx_valido(c, reported_context_ids)]
+    pool = await db.list_contexts(limit=50000)
+    pool = [c for c in pool if ctx_valido(c, reported_context_ids)]
     if not pool:
         raise HTTPException(status_code=500, detail="Base de contextos vazia (contate o admin).")
 
-    # Agrupa por main_word para priorizar unicidade
+    # Agrupa por main_word
     by_word: dict[str, list] = {}
     for c in pool:
         w = (c.get("main_word") or "").strip()
@@ -172,20 +125,21 @@ async def iniciar_partida():
             continue
         by_word.setdefault(w, []).append(c)
 
-    palavras = list(by_word.keys())
-    random.shuffle(palavras)
+    palavras_disponiveis = list(by_word.keys())
+    random.shuffle(palavras_disponiveis)
 
     rodadas: List[dict] = []
-    # 1) palavras únicas
-    for w in palavras:
+    for palavra in palavras_disponiveis:
         if len(rodadas) >= NUM:
             break
-        ctxs = by_word[w]
-        if not ctxs:
+
+        contextos_da_palavra = by_word[palavra]
+        if not contextos_da_palavra:
             continue
+
         rodadas.append({
-            "palavra_principal": w,
-            "contextos": ctxs,
+            "palavra_principal": palavra,
+            "contextos": contextos_da_palavra,
             "rodada_numero": len(rodadas) + 1
         })
 
@@ -202,23 +156,24 @@ async def iniciar_partida():
             })
 
     # Monta estado
-    ctx0 = random.choice(rodadas[0]["contextos"])
+    contexto_inicial = random.choice(rodadas[0]["contextos"])
     estado_do_jogo.update({
         "partida_em_andamento": True,
         "rodada_atual": 1,
         "rodadas": rodadas,
         "pontuacao_total": 0,
         "tempo_inicio_rodada": time.time(),
-        "contexto_corrente": ctx0,
+        "contexto_corrente": contexto_inicial,
         "rodadas_acertadas": 0,
         "tentativas_usadas": 0,
         "max_tentativas": 5,
     })
+
     return {
         "status": "sucesso",
         "rodada": 1,
         "palavra_principal": rodadas[0]["palavra_principal"],
-        "contexto_da_rodada": contexto_publico(ctx0),
+        "contexto_da_rodada": get_contexto_da_rodada(contexto_inicial),
         "pontuacao_total": 0,
         "rodadas_acertadas": 0,
         "tentativas_restantes": 5,
@@ -239,15 +194,15 @@ async def submeter_resposta(request: Request, resposta: dict):
 
     ctx = estado_do_jogo["contexto_corrente"] or {}
     answers = [a for a in (ctx.get("related_words") or []) if isinstance(a, str)]
-    norm_answers = [_norm(a) for a in answers]
-    norm_player = _norm(palavra)
+    norm_answers = [norm(a) for a in answers]
+    norm_player_word = norm(palavra)
 
-    acertou = norm_player in norm_answers and norm_player != ""
+    acertou = norm_player_word in norm_answers and norm_player_word != ""
     pontos_palavra = pontos_tempo = pontos_bonus = 0
 
     if acertou:
-        pos = norm_answers.index(norm_player)
-        pontos_palavra = calcular_pontos_palavra_pa(pos, len(norm_answers))
+        position = norm_answers.index(norm_player_word)
+        pontos_palavra = calcular_pontos_palavra_pa(position, len(norm_answers))
         pontos_tempo = calcular_pontos_tempo(tempo)
         pontos_bonus = bonus_tentativa(tentativas_usadas)
         pontuacao_rodada = pontos_palavra + pontos_tempo + pontos_bonus
@@ -256,7 +211,7 @@ async def submeter_resposta(request: Request, resposta: dict):
         resp = await _avancar_para_proxima_rodada(
             request, pontuacao_rodada, True,
             pontos_palavra, pontos_tempo, pontos_bonus,
-            resposta_correta=answers[pos] if answers else ""
+            resposta_correta=answers[position] if answers else ""
         )
         resp["mostrar_intermediaria"] = True
         resp["status_frontend"] = "fim_rodada"
@@ -265,7 +220,6 @@ async def submeter_resposta(request: Request, resposta: dict):
     if restantes > 0:
         return {"status": "mesma_rodada", "tentativas_restantes": restantes}
 
-    # errou e acabou as tentativas
     pontuacao_rodada = 0
     resposta_correta = answers[0] if answers else ""
     resp = await _avancar_para_proxima_rodada(
@@ -335,7 +289,7 @@ async def _avancar_para_proxima_rodada(
         "status": "proxima_rodada",
         "rodada": proximo_idx + 1,
         "palavra_principal": rodada_data_proxima["palavra_principal"],
-        "contexto_da_rodada": contexto_publico(contexto_escolhido),
+        "contexto_da_rodada": get_contexto_da_rodada(contexto_escolhido),
         "tentativas_restantes": estado_do_jogo["max_tentativas"],
     })
 
@@ -363,27 +317,17 @@ async def _salvar_pontuacao_no_leaderboard(request: Request, pontuacao_final: in
             "picture": user.get("picture") or "",
         })
 
+
 @app.get("/api/leaderboard")
 async def get_leaderboard():
     if not db:
         raise HTTPException(status_code=500, detail="DB não inicializado.")
 
-    def b2s(x):
-        return x.decode() if isinstance(x, (bytes, bytearray)) else x
+    leaderboard_key =f'leaderboard:${GAME}'
 
-    raw = await db.redis.zrevrange(LB_KEY, 0, 9, withscores=True)
-    out = []
-    rank = 1
-    for raw_member, raw_score in raw:
-        user_id = b2s(raw_member)
-        score = int(raw_score)
-        prof_raw = await db.redis.hgetall(f"user:{user_id}")
-        profile = {b2s(k): b2s(v) for k, v in (prof_raw or {}).items()}
-        name = profile.get("name") or "Jogador Anônimo"
-        picture = profile.get("picture") or ""
-        out.append({"rank": rank, "name": name, "picture": picture, "score": score})
-        rank += 1
-    return {"leaderboard": out}
+    leaderboard_data = await get_leaderboard_data(db, leaderboard_key, limit=10)
+
+    return {"leaderboard": leaderboard_data}
 
 # =============================
 # Dados de contexto
@@ -405,71 +349,13 @@ async def reportar(payload: ReportPayload):
     reported_context_ids.add(payload.context_id)
     return {"status": "ok"}
 
-# =============================
-# Autenticação
-# =============================
-@app.get("/login/google")
-async def login_google(request: Request):
-    next_url = request.query_params.get("next") or "/"
-    request.session["oauth_next"] = next_url
 
-    redirect_uri = str(request.url_for("auth_google"))
-    proto = request.headers.get("x-forwarded-proto") or request.url.scheme
-    if proto == "https":
-        redirect_uri = redirect_uri.replace("http://", "https://")
-
-    return await oauth.google.authorize_redirect(request, redirect_uri)
-
-@app.get("/auth/google")
-async def auth_google(request: Request):
-    token = await oauth.google.authorize_access_token(request)
-    userinfo = token.get("userinfo") or {}
-    if not userinfo:
-        raise HTTPException(status_code=400, detail="Login Google falhou.")
-
-    request.session["user"] = {
-        "sub": userinfo.get("sub"),
-        "name": userinfo.get("name"),
-        "email": userinfo.get("email"),
-        "picture": userinfo.get("picture"),
-    }
-
-    try:
-        if db and userinfo.get("sub"):
-            uid = f"google:{userinfo['sub']}"
-            await db.redis.hset(f"user:{uid}", mapping={
-                "name": userinfo.get("name") or "",
-                "picture": userinfo.get("picture") or "",
-            })
-    except Exception:
-        pass
-
-    next_url = request.session.pop("oauth_next", "/syn")
-    return HTMLResponse(f"""
-      <!doctype html><html><body><script>
-        try {{
-          if (window.opener && !window.opener.closed) {{
-            window.opener.location.replace("{next_url}");
-            window.close();
-          }} else {{
-            window.location.replace("{next_url}");
-          }}
-        }} catch (e) {{
-          window.location.replace("{next_url}");
-        }}
-      </script></body></html>
-    """)
-
-@app.post("/logout")
-async def logout(request: Request):
-    request.session.pop("user", None)
-    return {"status": "ok"}
 
 # =============================
 # Páginas
 # =============================
 @app.get("/syn", response_class=HTMLResponse)
-async def synonyms_page(request: Request):
+async def home(request: Request):
     user = request.session.get("user")
     return templates.TemplateResponse("synonyms.html", {"request": request, "user": user})
 

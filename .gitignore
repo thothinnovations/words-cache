@@ -96,7 +96,7 @@ celerybeat.pid
 *.sage.py
 
 # Environments
-.env
+.env_ant
 .venv
 env/
 venv/
@@ -121,3 +121,4 @@ venv.bak
 .Trashes
 ehthumbs.db
 Thumbs.db
+/node_modules/
