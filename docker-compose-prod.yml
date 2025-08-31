@@ -64,7 +64,7 @@ services:
       - "traefik.docker.network=webnet"
 
       # 1. Define the router rule for the '/ant' path
-      - "traefik.http.routers.antonyms-game-secure.rule=Host(`${MAIN_DOMAIN}`) && PathPrefix(`/ant`)"
+      - "traefik.http.routers.antonyms-game-secure.rule=Host(`machwheel.com`) && PathPrefix(`/ant`)"
       - "traefik.http.routers.antonyms-game-secure.entrypoints=websecure"
       - "traefik.http.routers.antonyms-game-secure.service=antonyms-service"
       - "traefik.http.routers.antonyms-game-secure.tls.certresolver=letsencrypt"
@@ -95,7 +95,7 @@ services:
       - "traefik.docker.network=webnet"
 
       # 1. Define the router rule for the '/syn' path
-      - "traefik.http.routers.synonyms-game-secure.rule=Host(`${MAIN_DOMAIN}`) && PathPrefix(`/syn`)"
+      - "traefik.http.routers.synonyms-game-secure.rule=Host(`machwheel.com`) && PathPrefix(`/syn`)"
       - "traefik.http.routers.synonyms-game-secure.entrypoints=websecure"
       - "traefik.http.routers.synonyms-game-secure.service=synonyms-service"
       - "traefik.http.routers.synonyms-game-secure.tls.certresolver=letsencrypt"
