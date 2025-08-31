@@ -55,7 +55,7 @@ services:
     restart: unless-stopped
     env_file:
       - .env_ant
-    command: [ "uvicorn", "antonyms_game:app", "--host", "0.0.0.0", "--port", "3000" ]
+    command: [ "uvicorn", "application:app", "--host", "0.0.0.0", "--port", "3000" ]
     depends_on:
       - redis
     labels:
@@ -85,8 +85,8 @@ services:
     container_name: synonyms_game
     restart: unless-stopped
     env_file:
-      - .env_ant # Assuming this is correct, otherwise use .env_syn
-    command: [ "uvicorn", "synonyms_game:app", "--host", "0.0.0.0", "--port", "3069" ]
+      - .env_syn
+    command: [ "uvicorn", "application:app", "--host", "0.0.0.0", "--port", "3069" ]
     depends_on:
       - redis
     labels:
