@@ -63,19 +63,11 @@ services:
       - "traefik.enable=true"
       - "traefik.docker.network=webnet"
 
-      # 1. Define the router rule for the '/ant' path
       - "traefik.http.routers.antonyms-game-secure.rule=Host(`machwheel.com`) && PathPrefix(`/ant`)"
       - "traefik.http.routers.antonyms-game-secure.entrypoints=websecure"
       - "traefik.http.routers.antonyms-game-secure.service=antonyms-service"
       - "traefik.http.routers.antonyms-game-secure.tls.certresolver=letsencrypt"
 
-      # 2. Define the StripPrefix middleware to remove '/ant' before forwarding
-      - "traefik.http.middlewares.ant-stripprefix.stripprefix.prefixes=/ant"
-
-      # 3. Apply the middleware to the router
-      - "traefik.http.routers.antonyms-game-secure.middlewares=ant-stripprefix"
-
-      # 4. Define the service that Traefik forwards to
       - "traefik.http.services.antonyms-service.loadbalancer.server.port=3000"
     networks:
       - webnet
@@ -94,19 +86,11 @@ services:
       - "traefik.enable=true"
       - "traefik.docker.network=webnet"
 
-      # 1. Define the router rule for the '/syn' path
       - "traefik.http.routers.synonyms-game-secure.rule=Host(`machwheel.com`) && PathPrefix(`/syn`)"
       - "traefik.http.routers.synonyms-game-secure.entrypoints=websecure"
       - "traefik.http.routers.synonyms-game-secure.service=synonyms-service"
       - "traefik.http.routers.synonyms-game-secure.tls.certresolver=letsencrypt"
 
-      # 2. Define the StripPrefix middleware to remove '/syn' before forwarding
-      - "traefik.http.middlewares.syn-stripprefix.stripprefix.prefixes=/syn"
-
-      # 3. Apply the middleware to the router
-      - "traefik.http.routers.synonyms-game-secure.middlewares=syn-stripprefix"
-
-      # 4. Define the service that Traefik forwards to
       - "traefik.http.services.synonyms-service.loadbalancer.server.port=3069"
     networks:
       - webnet
