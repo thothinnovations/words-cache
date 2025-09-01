@@ -299,7 +299,7 @@ async def get_leaderboard():
 # =============================
 # Dados de contexto
 # =============================
-@app.get("/contexto/{cid}")
+@app.get(f"/contexto/{{cid}}")
 async def get_contexto(cid: int):
     if not db:
         raise HTTPException(status_code=500, detail="DB não inicializado.")
@@ -339,4 +339,7 @@ async def home(request: Request):
     user = request.session.get("user")
     template = "synonyms.html" if (HTTP_ROOTPATH == '/syn') else 'index.html'
     logging.info(f"template: {template}")
-    return templates.TemplateResponse(template, {"request": request, "user": user})
+    return templates.TemplateResponse(
+        template,
+        {"request": request, "user": user, "GAME": GAME}
+    )
