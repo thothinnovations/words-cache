@@ -51,7 +51,7 @@ async def setup_game_cache():
     await set_max_aggregate_results(db)
     await create_game_context_index(db, reset=False)
 
-    # Fetch reported context IDs from Redis
+
     raw_ids = await db.redis.smembers(REVIEW_KEY_REDIS)
     reported_context_ids = {int(x) for x in raw_ids}
 

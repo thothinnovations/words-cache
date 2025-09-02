@@ -289,7 +289,8 @@ async def get_leaderboard():
     if not db:
         raise HTTPException(status_code=500, detail="DB não inicializado.")
 
-    leaderboard_key =f'leaderboard:${GAME}'
+
+    leaderboard_key = f"leaderboard:{GAME}:global"
 
     leaderboard_data = await get_leaderboard_data(db, leaderboard_key, limit=10)
 
