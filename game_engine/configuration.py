@@ -24,7 +24,6 @@ def get_env_var(var_name: str, allow_blank=False) -> str:
 SECRET_KEY = get_env_var("SECRET_KEY")
 GAME = get_env_var("GAME")
 REVIEW_KEY_REDIS_SUFFIX = get_env_var("REVIEW_KEY_REDIS")
-HTTP_ROOTPATH = get_env_var("HTTP_ROOTPATH", allow_blank=True)
 GAME_TITLE = get_env_var("GAME_TITLE")
 
 # Construct dynamic keys

@@ -15,7 +15,7 @@ from starlette.middleware.sessions import SessionMiddleware
 from uvicorn.middleware.proxy_headers import ProxyHeadersMiddleware
 
 from game_engine.configuration import (
-    GAME_TITLE, HTTP_ROOTPATH, setup_game_cache, GAME, db, reported_context_ids,
+    GAME_TITLE, setup_game_cache, GAME, db, reported_context_ids,
     REVIEW_KEY_REDIS, SECRET_KEY
 )
 from game_engine.contexts import ctx_valido, get_contexto_da_rodada
@@ -52,8 +52,7 @@ async def lifespan(app: FastAPI):  # noqa
 
 # --- Create the app instance at the module level ---
 
-logging.info(f"HTTP_ROOTPATH: {HTTP_ROOTPATH}")
-app = FastAPI(title=GAME_TITLE, root_path=HTTP_ROOTPATH, lifespan=lifespan)
+app = FastAPI(title=GAME_TITLE, lifespan=lifespan)
 app.mount("/static", StaticFiles(directory="static"), name="static")
 
 templates = Jinja2Templates(directory="templates")
@@ -337,7 +336,7 @@ async def login_google(request: Request):
 @app.get("", response_class=HTMLResponse)
 async def home(request: Request):
     user = request.session.get("user")
-    template = "synonyms.html" if (HTTP_ROOTPATH == '/syn') else 'index.html'
+    template = "synonyms.html" if (GAME == 'syn') else 'index.html'
     logging.info(f"template: {template}")
     return templates.TemplateResponse(
         template,
