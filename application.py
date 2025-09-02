@@ -373,7 +373,7 @@ async def auth_google(request: Request):
 # =============================
 # HOME
 # =============================
-@app.get("", response_class=HTMLResponse)
+@app.get("/", response_class=HTMLResponse)
 async def home(request: Request):
     user = request.session.get("user")
     template = "synonyms.html" if (GAME == 'syn') else 'index.html'
