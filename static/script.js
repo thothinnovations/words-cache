@@ -1,4 +1,4 @@
-'use strict';
+   "use strict";
 
 // =========================================================
 //  Jogo de Antônimos — Script Dedicado
