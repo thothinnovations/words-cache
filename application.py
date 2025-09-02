@@ -329,6 +329,46 @@ async def login_google(request: Request):
 
     return await oauth.google.authorize_redirect(request, redirect_uri)
 
+@app.get("/auth/google")
+async def auth_google(request: Request):
+    token = await oauth.google.authorize_access_token(request)
+    userinfo = token.get("userinfo") or {}
+    if not userinfo:
+        raise HTTPException(status_code=400, detail="Login Google falhou.")
+
+    request.session["user"] = {
+        "sub": userinfo.get("sub"),
+        "name": userinfo.get("name"),
+        "email": userinfo.get("email"),
+        "picture": userinfo.get("picture"),
+    }
+
+    try:
+        if db and userinfo.get("sub"):
+            uid = f"google:{userinfo['sub']}"
+            await db.redis.hset(f"user:{uid}", mapping={
+                "name": userinfo.get("name") or "",
+                "picture": userinfo.get("picture") or "",
+            })
+    except Exception as e:
+        logging.error(f"Falha ao salvar usuário no Redis: {e}")
+
+    # Lógica para fechar o popup de login
+    next_url = request.session.pop("oauth_next", "/") # Use "/" como padrão
+    return HTMLResponse(f"""
+      <!doctype html><html><body><script>
+        try {{
+          if (window.opener && !window.opener.closed) {{
+            window.opener.location.replace("{next_url}");
+            window.close();
+          }} else {{
+            window.location.replace("{next_url}");
+          }}
+        }} catch (e) {{
+          window.location.replace("{next_url}");
+        }}
+      </script></body></html>
+    """)
 
 # =============================
 # HOME

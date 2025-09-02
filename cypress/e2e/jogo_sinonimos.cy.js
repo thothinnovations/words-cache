@@ -5,7 +5,7 @@ describe('Teste Dinâmico Final - Partida Completa e Imprevisível', () => {
 
     it('deve jogar as 12 rodadas de forma dinâmica e finalizar', () => {
         const baseUrl = 'https://jvruzza.ngrok.dev';
-        const gameUrl = baseUrl + '/syn';
+        const gameUrl = baseUrl + '';
 
         cy.intercept('POST', `${gameUrl}/iniciar_partida`).as('iniciarPartida');
         cy.intercept('POST', `${gameUrl}/submeter_resposta`).as('submeterResposta');
@@ -122,7 +122,7 @@ describe('Teste Mestre: Partida Completa com Verificação de Duplicidade', () =
 
     it('deve jogar as 12 rodadas, verificando por palavras duplicadas e reportando se encontrá-las', () => {
         const baseUrl = 'https://jvruzza.ngrok.dev';
-        const gameUrl = baseUrl + '/syn';
+        const gameUrl = baseUrl + '';
 
         cy.intercept('POST', `${gameUrl}/iniciar_partida`).as('iniciarPartida');
         cy.intercept('POST', `${gameUrl}/submeter_resposta`).as('submeterResposta');
@@ -220,7 +220,7 @@ describe('Teste de Fluxo Específico - Pular e Reportar Todas as Rodadas', () =>
 
     it('deve pular, reportar e fechar o modal clicando fora para avançar as rodadas', () => {
         const baseUrl = 'https://jvruzza.ngrok.dev';
-        const gameUrl = baseUrl + '/syn';
+        const gameUrl = baseUrl + '';
 
         cy.intercept('POST', `${gameUrl}/iniciar_partida`).as('iniciarPartida');
         cy.intercept('POST', `${gameUrl}/pular`).as('pularRodada');
@@ -275,7 +275,7 @@ describe('Teste de Fluxo Específico - Pular e Reportar Todas as Rodadas', () =>
 describe('bad way - Testes de Bugs e Erros', () => {
 
     it('deve exibir uma mensagem de erro se a API falhar ao iniciar o jogo', () => {
-        cy.intercept('POST', '/syn/iniciar_partida', {
+        cy.intercept('POST', '/iniciar_partida', {
             statusCode: 500,
             body: {detail: 'Erro forçado pelo teste.'}
         }).as('falhaAoIniciar');
@@ -287,10 +287,10 @@ describe('bad way - Testes de Bugs e Erros', () => {
     });
 
     it('deve mostrar a mensagem de "resposta incorreta" e diminuir as tentativas', () => {
-        cy.intercept('POST', '/syn/iniciar_partida', {
+        cy.intercept('POST', '/iniciar_partida', {
             body: {rodada: 1, palavra_principal: 'Feliz', tentativas_restantes: 5},
         }).as('iniciarPartida');
-        cy.intercept('POST', '/syn/submeter_resposta', {
+        cy.intercept('POST', '/submeter_resposta', {
             body: {status: 'mesma_rodada', tentativas_restantes: 4},
         }).as('respostaErrada');
 

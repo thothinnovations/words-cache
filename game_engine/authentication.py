@@ -7,7 +7,7 @@ from starlette.responses import HTMLResponse
 
 from cache import GameContextDb
 
-app = FastAPI(title="Synonyms Game", root_path='/syn')  # game-mode
+app = FastAPI(title="Synonyms Game")  # game-mode
 oauth = OAuth()
 db: Optional[GameContextDb] = None
 
@@ -49,7 +49,8 @@ async def auth_google(request: Request):
     except Exception:
         pass
 
-    next_url = request.session.pop("oauth_next", "/syn")
+    # Linha correta
+    next_url = request.session.pop("oauth_next", "/")
     return HTMLResponse(f"""
       <!doctype html><html><body><script>
         try {{
