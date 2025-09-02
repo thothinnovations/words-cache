@@ -63,7 +63,7 @@ services:
       - "traefik.enable=true"
       - "traefik.docker.network=webnet"
 
-      - "traefik.http.routers.antonyms-game-secure.rule=Host(`machwheel.com`) && PathPrefix(`/ant`)"
+      - "traefik.http.routers.antonyms-game-secure.rule=Host(`antonimos.fun`)"
       - "traefik.http.routers.antonyms-game-secure.entrypoints=websecure"
       - "traefik.http.routers.antonyms-game-secure.service=antonyms-service"
       - "traefik.http.routers.antonyms-game-secure.tls.certresolver=letsencrypt"
@@ -86,7 +86,7 @@ services:
       - "traefik.enable=true"
       - "traefik.docker.network=webnet"
 
-      - "traefik.http.routers.synonyms-game-secure.rule=Host(`machwheel.com`) && PathPrefix(`/syn`)"
+      - "traefik.http.routers.synonyms-game-secure.rule=Host(`sinonimos.fun`)"
       - "traefik.http.routers.synonyms-game-secure.entrypoints=websecure"
       - "traefik.http.routers.synonyms-game-secure.service=synonyms-service"
       - "traefik.http.routers.synonyms-game-secure.tls.certresolver=letsencrypt"

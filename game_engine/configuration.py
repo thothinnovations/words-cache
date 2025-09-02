@@ -11,9 +11,11 @@ logging.basicConfig(level=logging.INFO, format="%(asctime)s - %(levelname)s - %(
 
 # start environment configuration =====================================================================================
 
-def get_env_var(var_name: str) -> str:
+def get_env_var(var_name: str, allow_blank=False) -> str:
     value = os.getenv(var_name)
     if value is None:
+        if allow_blank:
+            return ""
         raise ValueError(f"{var_name} environment variable not set")
     return value
 
@@ -22,7 +24,7 @@ def get_env_var(var_name: str) -> str:
 SECRET_KEY = get_env_var("SECRET_KEY")
 GAME = get_env_var("GAME")
 REVIEW_KEY_REDIS_SUFFIX = get_env_var("REVIEW_KEY_REDIS")
-HTTP_ROOTPATH = get_env_var("HTTP_ROOTPATH")
+HTTP_ROOTPATH = get_env_var("HTTP_ROOTPATH", allow_blank=True)
 GAME_TITLE = get_env_var("GAME_TITLE")
 
 # Construct dynamic keys
