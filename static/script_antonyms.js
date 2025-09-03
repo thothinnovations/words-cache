@@ -260,7 +260,7 @@ function renderRound(data) {
     startTimer();
 }
 
-/* ===== Handlers ===== */
+/* testePRA MUDAR ===== Handlers ===== */
 let starting = false;
 
 async function onStart() {
