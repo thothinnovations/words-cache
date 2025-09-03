@@ -190,6 +190,8 @@ async function showEndRoundModal(data) {
     if (el.modalScoreTime) el.modalScoreTime.textContent = scoreData.tempo || 0;
     if (el.modalScoreBonus) el.modalScoreBonus.textContent = scoreData.bonus || 0;
     if (el.modalScoreTotal) el.modalScoreTotal.textContent = data.pontuacao_rodada || 0;
+    if (el.modalPalavraPrincipal) el.modalPalavraPrincipal.textContent = state.currentWord || '—';
+
 
     const userCorrectAnswer = data.acertou ? data.resposta_correta : null;
 
@@ -419,6 +421,8 @@ function initUI() {
         modalScoreTotal: document.getElementById('modal-score-total'),
         modalAttemptsList: document.getElementById('modal-attempts-list'),
         modalRelatedWords: document.getElementById('modal-related-words'),
+        modalPalavraPrincipal: document.getElementById('modal-palavra-principal'),
+
     };
 
     if (el.modalFimRodada) {
