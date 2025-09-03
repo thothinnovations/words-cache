@@ -299,7 +299,7 @@ async def get_leaderboard():
 # =============================
 # Dados de contexto
 # =============================
-@app.get(f"/contexto/{{cid}}")
+@app.get("/contexto/{cid}")
 async def get_contexto(cid: int):
     if not db:
         raise HTTPException(status_code=500, detail="DB não inicializado.")

@@ -246,8 +246,8 @@ function renderRound(data) {
     if (el.contextosContainer) el.contextosContainer.innerHTML = `<p class="alert alert-dica text-center mb-3">${tip}</p>`;
     state.currentWord = data.palavra_principal;
 
-    // Lógica específica para Sinônimos
-    state.currentContextId = ctx?.synonyms_context_id ?? ctx?.id ?? null;
+    state.currentContextId = ctx?.context_id ?? null;
+
 
     startRoundHistory({round: data.rodada, word: data.palavra_principal, tip, contextId: state.currentContextId});
     if (el.tentativasRestantes) el.tentativasRestantes.textContent = data.tentativas_restantes ?? 5;

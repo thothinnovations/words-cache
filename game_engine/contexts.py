@@ -24,11 +24,16 @@ def ctx_valido(ctx: dict, reported_context_ids: set) -> bool:
     return True
 
 
-def get_contexto_da_rodada(ctx: dict | None) -> dict:  
-    """Extrai os dados necessários do contexto `ctx` para a rodada atual do jogo"""
+def get_contexto_da_rodada(ctx: dict | None) -> dict:
+    """Extrai os dados necessários do contexto para a rodada atual do jogo."""
     ctx = ctx or {}
+    context_id = (
+        ctx.get("antonyms_context_id") or
+        ctx.get("synonyms_context_id") or
+        ctx.get("id")
+    )
     return {
-        "synonyms_context_id": ctx.get("synonyms_context_id") or ctx.get("id"),
+        "context_id": context_id,
         "context_number": ctx.get("context_number"),
         "context_tip": ctx.get("context_tip") or "—",
     }
