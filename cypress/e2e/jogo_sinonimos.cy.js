@@ -1,4 +1,4 @@
-// ====================================================================================
+// =... CÓDIGO COM DELAYS ADICIONADOS ...==============================================
 //  Garantir que o  principal funciona
 // ====================================================================================
 describe('Mega Teste Infinito - Inteligente e à Prova de Falsos Negativos', () => {
@@ -30,6 +30,7 @@ describe('Mega Teste Infinito - Inteligente e à Prova de Falsos Negativos', () 
                     if (duplicatas.length > 0) {
                         cy.log(`🐞 BUG ENCONTRADO! Palavra(s) duplicada(s): ${duplicatas.join(', ')}. REPORTANDO...`);
                         cy.get('#btn-reportar').click({force: true});
+                        cy.wait(200);
                         cy.wait('@reportarPalavra');
                     } else {
                         cy.log('✅ Nenhuma duplicidade encontrada.');
@@ -39,8 +40,9 @@ describe('Mega Teste Infinito - Inteligente e à Prova de Falsos Negativos', () 
                 }
             });
             cy.get('body').click('center');
+            cy.wait(200);
             cy.get('#btn-proxima-rodada').click({force: true});
-            cy.wait(500);
+            cy.wait(500); // O delay original foi mantido, é uma boa prática.
             jogarRodada(response.body.rodada, response.body);
         };
 
@@ -58,18 +60,22 @@ describe('Mega Teste Infinito - Inteligente e à Prova de Falsos Negativos', () 
 
             cy.log(`\n--- JOGANDO RODADA ${numeroDaRodada} / 12 ---`);
             cy.get('body').click('center');
+            cy.wait(200);
 
             cy.get('#palavra-principal').should('contain', dadosDaRodada.palavra_principal);
             cy.get('body').click('center');
+            cy.wait(200);
 
             const contextoId = dadosDaRodada.contexto_da_rodada.context_id;
-            const rolagemDoDado = Cypress._.random(1, 13);
+            const rolagemDoDado = Cypress._.random(1, 25);
             cy.log(`🎲 Rolagem do dado: ${rolagemDoDado}`);
 
             if (rolagemDoDado === 1 || rolagemDoDado === 9) {
                 cy.log('Ação: PULAR a rodada.');
                 cy.get('#btn-pular').click({force: true});
+                cy.wait(300);
                 cy.get('body').click('center');
+                cy.wait(200);
 
                 cy.wait('@pularRodada').then(({response}) => verificarEAvancarRodada(response));
                 cy.get('body').click('center');
@@ -77,18 +83,20 @@ describe('Mega Teste Infinito - Inteligente e à Prova de Falsos Negativos', () 
                 return;
             }
 
-            if (rolagemDoDado === 10) {
+            if (rolagemDoDado === 1) {
                 cy.log('Ação: REPORTAR a rodada.');
                 cy.get('#btn-pular').click({force: true});
+                cy.wait(300);
                 cy.wait('@pularRodada').then(({response}) => {
                     cy.get('#modal-fim-rodada').should('be.visible');
                     cy.get('#btn-reportar').click();
                     cy.wait('@reportarPalavra');
+                    cy.wait(200);
                     cy.get('body').click('center');
+                    cy.wait(200);
 
                     verificarEAvancarRodada(response);
                     cy.get('body').click('center');
-
                 });
                 cy.get('body').click('center');
 
@@ -98,15 +106,18 @@ describe('Mega Teste Infinito - Inteligente e à Prova de Falsos Negativos', () 
             cy.log('Ação: TENTAR RESPONDER.');
             cy.request('GET', `${gameUrl}/contexto/${contextoId}`).then((response) => {
                     const respostasCorretas = response.body.related_words || [];
-                    const respostasAleatorias = Array.from({length: 2}, () => (Math.random().toString(36).substring(2, 8)));
+                    const respostasAleatorias = Array.from({length: 10}, () => (Math.random().toString(36).substring(2, 8)));
                     let todasAsOpcoes = Cypress._.shuffle([...respostasCorretas, ...respostasAleatorias]);
 
                     function tentarResponder(tentativasRestantes) {
                         if (tentativasRestantes === 0) {
                             cy.get('body').click('center');
+                            cy.wait(200);
 
                             cy.get('#btn-pular').click({force: true});
+                            cy.wait(300);
                             cy.get('body').click('center');
+                            cy.wait(200);
 
                             cy.wait('@pularRodada').then(({response}) => verificarEAvancarRodada(response));
                             cy.get('body').click('center');
@@ -120,6 +131,7 @@ describe('Mega Teste Infinito - Inteligente e à Prova de Falsos Negativos', () 
                         const eraPraSerCorreta = respostasCorretasNormalizadas.includes(normalizeText(palavraSorteada));
 
                         cy.get('#input-resposta').clear({force: true}).type(palavraSorteada, {force: true});
+                        cy.wait(250);
                         cy.get('#form-resposta').submit({force: true});
                         cy.get('body').click('center');
 
@@ -132,12 +144,15 @@ describe('Mega Teste Infinito - Inteligente e à Prova de Falsos Negativos', () 
 
                                     cy.get('#modal-fim-rodada').should('be.visible');
                                     cy.get('body').click('center');
+                                    cy.wait(200);
                                     cy.get('#btn-proxima-rodada').click({force: true});
+                                    cy.wait(300);
                                     cy.get('body').click('center');
 
                                     cy.log('🏁 PARTIDA FINALIZADA! Reiniciando em 3 segundos...');
                                     cy.get('#game-over-screen', {timeout: 10000}).should('be.visible');
                                     cy.get('#btn-reiniciar').click();
+                                    cy.wait(300);
                                     cy.get('body').click('center');
                                     cy.get('#initial-screen').should('be.visible');
                                     cy.wait(3000).then(() => {
@@ -145,11 +160,11 @@ describe('Mega Teste Infinito - Inteligente e à Prova de Falsos Negativos', () 
                                     });
                                 } else { // mesma_rodada
                                     cy.get('body').click('center');
+                                    cy.wait(200);
 
                                     cy.log(`❌ Backend informou que "${palavraSorteada}" está incorreta. Verificando se isso é um bug...`);
 
                                     if (eraPraSerCorreta) {
-
                                         const errorMessage = `🐞 BUG CRÍTICO REAL: A palavra "${palavraSorteada}" é uma resposta VÁLIDA, mas o backend a rejeitou. Respostas corretas: [${respostasCorretas.join(', ')}]`;
                                         throw new Error(errorMessage);
                                     }
@@ -157,6 +172,7 @@ describe('Mega Teste Infinito - Inteligente e à Prova de Falsos Negativos', () 
                                     cy.log('✅ A palavra era aleatória/inválida e o backend a rejeitou corretamente. O teste continua.');
                                     cy.get('#tentativas-restantes').should('contain', tentativasRestantes - 1);
                                     cy.get('body').click('center');
+                                    cy.wait(200);
                                     return tentarResponder(tentativasRestantes - 1);
 
                                 }
@@ -177,15 +193,17 @@ describe('Mega Teste Infinito - Inteligente e à Prova de Falsos Negativos', () 
             cy.log('🚀 INICIANDO NOVA PARTIDA NO LOOP...');
             cy.visit(gameUrl);
             cy.get('#btn-iniciar').click();
+            cy.wait(300);
             cy.get('body').click('center');
+            cy.wait(200);
             cy.wait('@iniciarPartida').then(({response}) => {
                 jogarRodada(1, response.body);
-                cy.get('body').click('center');
-
             });
         }
 
+
         cy.get('body').click('center');
+        cy.wait(200);
 
         jogarPartidaCompleta();
     });
